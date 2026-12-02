@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from core.config import Settings, get_settings
+from core.fiscal import portal_url
 from core.normalize import ProductSpec
 from core.prices import Observation
 from core.models import FiscalResult, FiscalStatus, Flag, Receipt, ReceiptResult, ResultStatus
@@ -50,6 +51,7 @@ def _result_from_rows(receipt_row: dict[str, Any], flag_rows: list[dict[str, Any
         fiscal=FiscalResult(
             status=FiscalStatus(receipt_row.get("fiscal_status") or "no_qr"),
             fiscal_total=receipt_row.get("fiscal_total"),
+            url=portal_url(receipt_row.get("qr_raw")),
         ),
         image_hash=receipt_row.get("image_hash"),
         cached=True,
@@ -241,7 +243,7 @@ class SupabaseRepository:
     async def find_receipt_by_hash(self, user_id: int, image_hash: str) -> ReceiptResult | None:
         res = await self._run(
             lambda: self._client.table("receipts")
-            .select("id, image_hash, raw_json, fiscal_status, fiscal_total")
+            .select("id, image_hash, raw_json, fiscal_status, fiscal_total, qr_raw")
             .eq("user_id", user_id)
             .eq("image_hash", image_hash)
             .limit(1)
