@@ -20,7 +20,7 @@ from core.models import CheaperOption, FiscalResult, FiscalStatus, Flag, Receipt
 from core.normalize import normalize_items
 from core.preprocess import InvalidImageError, prepare_image
 from core.prices import WINDOW, cheaper_option, overcharge_flag, unit_price_for
-from core.qr import decode_qr
+from core.qr import FISCAL_MARKER, build_soliq_url, decode_qr
 from core.validate import TASHKENT, validate
 
 log = logging.getLogger(__name__)
@@ -72,6 +72,21 @@ async def check_prices(
     return product_ids, flags, options[:MAX_CHEAPER_LINES]
 
 
+def fiscal_link(qr_raw: str | None, receipt: Receipt, purchased_at: datetime | None) -> FiscalResult:
+    """Tax-portal link from the QR, or rebuilt from printed fiscal fields.
+
+    F6 (fiscal.py, Person B) fetches this URL and sets verified / mismatch.
+    """
+    if qr_raw and FISCAL_MARKER in qr_raw:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=qr_raw)
+    url = build_soliq_url(receipt.fiscal_module, receipt.fiscal_receipt_number, purchased_at, receipt.fiscal_sign)
+    if url:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=url)
+    if qr_raw:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED)
+    return FiscalResult(status=FiscalStatus.NO_QR)
+
+
 async def process_receipt(
     image_bytes: bytes,
     telegram_id: int,
@@ -111,8 +126,8 @@ async def process_receipt(
         return ReceiptResult(status=ResultStatus.NOT_RECEIPT, image_hash=prepared.sha256)
 
     flags: list[Flag] = validate(receipt)
-    # F6 (fiscal.py): replace this with the soliq.uz check once the QR format is known.
-    fiscal = FiscalResult(status=FiscalStatus.NO_QR if qr_raw is None else FiscalStatus.QR_UNVERIFIED)
+    purchased_at = parse_purchased_at(receipt.datetime)
+    fiscal = fiscal_link(qr_raw, receipt, purchased_at)
 
     result = ReceiptResult(
         status=ResultStatus.OK,
@@ -121,7 +136,7 @@ async def process_receipt(
         fiscal=fiscal,
         qr_raw=qr_raw,
         image_hash=prepared.sha256,
-        purchased_at=parse_purchased_at(receipt.datetime),
+        purchased_at=purchased_at,
     )
 
     product_ids: list[int | None] = []
