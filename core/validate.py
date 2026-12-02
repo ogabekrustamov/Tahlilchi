@@ -54,7 +54,8 @@ def expected_vat(total: int) -> int:
 
 
 def check_vat(receipt: Receipt) -> list[Flag]:
-    if receipt.vat is None or not receipt.total:
+    # vat == 0: VAT-exempt sale ("QQS siz" / "QQSsiz 0%"), common for services and small sellers.
+    if not receipt.vat or not receipt.total:
         return []
     expected = expected_vat(receipt.total)
     if _over(receipt.vat - expected, expected, VAT_TOLERANCE_PCT):

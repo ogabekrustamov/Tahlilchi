@@ -77,6 +77,11 @@ def test_vat_absent_not_checked():
     assert check_vat(make(vat=None)) == []
 
 
+def test_vat_exempt_zero_not_flagged():
+    # Real receipt: "QQSsiz 0.00%", VAT 0 on a 1 500 000 so'm service.
+    assert check_vat(make(total=1_500_000, vat=0, items=[])) == []
+
+
 # --- date sanity ---
 def test_date_ok():
     assert check_date(make(), NOW) == []
