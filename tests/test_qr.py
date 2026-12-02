@@ -65,3 +65,23 @@ FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
 ])
 def test_real_receipt_qr(fixture, expected_prefix):
     assert decode_qr((FIXTURES / fixture / "image.jpg").read_bytes()).startswith(expected_prefix)
+
+
+def test_fiscal_qr_preferred_over_promo_qr():
+    page = Image.new("RGB", (900, 1800), "white")
+    page.paste(qrcode.make("https://krzn.uz/goshtchek", box_size=6).convert("RGB"), (100, 80))
+    page.paste(qrcode.make(URL, box_size=6, border=2).convert("RGB"), (250, 1100))
+    buf = io.BytesIO()
+    page.save(buf, format="JPEG", quality=90)
+    assert decode_qr(buf.getvalue()) == URL
+
+
+def test_build_soliq_url_matches_real_qr():
+    from datetime import datetime
+
+    from core.qr import build_soliq_url
+
+    # Fixture 001: printed FM, receipt #037504, 27-11-26 9:31:11, FB.
+    url = build_soliq_url("YZ231006043577", "#037504", datetime(2026, 11, 27, 9, 31, 11), "510451924966")
+    assert url == "https://ofd.soliq.uz/check?t=YZ231006043577&r=37504&c=20261127093111&s=510451924966"
+    assert build_soliq_url(None, "1", datetime(2026, 1, 1), "2") is None
