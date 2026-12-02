@@ -18,6 +18,7 @@ def make(items=None, total=36000, vat=None, dt="2026-12-01T18:20:00+05:00", low=
         is_receipt=True, receipt_kind="cashier", store_name="Korzinka", store_name_latin="Korzinka",
         tax_id="1", datetime=dt, items=items, vat=vat, total=total, payment_method="card",
         language="uz-latn", low_confidence_fields=low or [],
+        fiscal_module=None, fiscal_receipt_number=None, fiscal_sign=None,
     )
 
 
@@ -75,6 +76,11 @@ def test_vat_wrong_flagged():
 
 def test_vat_absent_not_checked():
     assert check_vat(make(vat=None)) == []
+
+
+def test_vat_6_percent_service_not_flagged():
+    # Real receipt: 850 000 so'm service, "QQS (6%)" 48 113,21.
+    assert check_vat(make(total=850_000, vat=48_113, items=[])) == []
 
 
 def test_vat_exempt_zero_not_flagged():
