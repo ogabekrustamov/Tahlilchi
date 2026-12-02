@@ -102,7 +102,19 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 ## Fiscal QR format (F6 findings)
 
-_To fill in on Day 1: what the QR on 5 to 10 real receipts contains (tax portal URL or parameter string) and whether the receipt page returns the total in plain HTML._
+First 3 real receipts (more to add). The fiscal QR is a **URL to the tax portal**:
+
+```text
+https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>
+```
+
+| Receipt | `t` (FM) | `r` | `c` (date/time) | `s` (fiscal sign) | Decoded |
+| --- | --- | --- | --- | --- | --- |
+| AUTODRIVER STUDY | YZ231006043577 | 37504 | 20261127093111 | 510451924966 | yes |
+| ERA | VG544170048028 | 3072 | 20261123131443 | 649854451006 | yes |
+| XALQ RETAIL | | | | | no (QR torn at the edge) |
+
+The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt, so they can be cross-checked without the portal. Still to check (B6): whether the `ofd.soliq.uz/check` page returns the total in plain HTML or needs JavaScript.
 
 ## Team
 
