@@ -15,6 +15,8 @@ def message():
     status_msg = SimpleNamespace(edit_text=AsyncMock())
     msg = SimpleNamespace(
         from_user=SimpleNamespace(id=99),
+        chat=SimpleNamespace(id=99),
+        media_group_id=None,
         answer=AsyncMock(return_value=status_msg),
         photo=[SimpleNamespace(file_id="small"), SimpleNamespace(file_id="large")],
     )

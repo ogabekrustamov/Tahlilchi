@@ -1,4 +1,5 @@
-"""Reply card (F8, minimal): store, date, total, fiscal badge, items, flags.
+"""Reply card (F8): store, date, total, fiscal badge, items, cheaper stores, flags.
+Also the cross-check card (F13).
 
 Pure formatting so it can be unit-tested without Telegram. Output is HTML.
 """
@@ -8,7 +9,9 @@ from __future__ import annotations
 from html import escape
 
 from bot.i18n import t
-from core.models import FiscalStatus, FlagType, ReceiptResult
+from core.crosscheck import CrossCheckStatus
+from core.models import FiscalStatus, Flag, FlagType, ReceiptResult
+from core.purchases import PurchaseCheck
 
 MAX_ITEM_LINES = 15
 
@@ -70,13 +73,98 @@ def render_card(result: ReceiptResult, lang: str) -> str:
         if hidden > 0:
             lines.append(t(lang, "card_more_items", n=hidden))
 
+    if result.cheaper:
+        lines.append("")
+        lines.append(t(lang, "card_cheaper_title"))
+        for option in result.cheaper:
+            name = receipt.items[option.item_index].name if option.item_index < len(receipt.items) else "?"
+            lines.append("• " + t(lang, "card_cheaper_line", name=escape(name), price=money(option.unit_price, lang),
+                                  store=escape(option.store_name), saving=money(option.saving, lang)))
+
     lines.append("")
     if receipt.low_confidence_fields:
         lines.append(t(lang, "card_low_confidence", fields=escape(", ".join(receipt.low_confidence_fields))))
     real_flags = [f for f in result.flags if f.type is not FlagType.LOW_CONFIDENCE]
     lines.append(t(lang, "card_flags", n=len(real_flags)) if real_flags else t(lang, "card_no_flags"))
+    for flag in real_flags:
+        text = describe_flag(flag, lang)
+        if text:
+            lines.append("• " + text)
 
     if result.cached:
         lines.append("")
         lines.append(f"<i>{t(lang, 'card_cached')}</i>")
+    return "\n".join(lines)
+
+
+def describe_flag(flag: Flag, lang: str) -> str | None:
+    """One plain sentence for a receipt flag (HTML-escaped), or None if there is nothing to say."""
+    d = flag.detail
+    m = lambda key: money(d.get(key), lang)  # noqa: E731
+    name = escape(str(d.get("name", "")))
+    try:
+        if flag.type is FlagType.MATH and d.get("check") == "sum":
+            return t(lang, "flag_math_sum", items_sum=m("items_sum"), total=m("total"))
+        if flag.type is FlagType.MATH and d.get("check") == "line":
+            return t(lang, "flag_math_line", name=name, qty=_qty(d["qty"]), unit_price=m("unit_price"),
+                     expected=m("expected"), line_total=m("line_total"))
+        if flag.type is FlagType.VAT:
+            return t(lang, "flag_vat", vat=m("vat"), expected=m("expected"))
+        if flag.type is FlagType.FISCAL and d.get("reason") == "no_qr":
+            return t(lang, "flag_fiscal_no_qr")
+        if flag.type is FlagType.FISCAL and d.get("reason") == "mismatch":
+            return t(lang, "flag_fiscal_mismatch", fiscal_total=m("fiscal_total"), receipt_total=m("receipt_total"))
+        if flag.type is FlagType.OVERCHARGE:
+            return t(lang, "flag_overcharge", name=name, price=m("price"), percent=d.get("percent_above"),
+                     median=m("median"))
+        if flag.type is FlagType.CROSS_CHECK:
+            return describe_crosscheck_flag(flag, lang)
+    except (KeyError, TypeError, ValueError):
+        return None
+    return None
+
+
+def describe_crosscheck_flag(flag: Flag, lang: str) -> str | None:
+    d = dict(flag.detail)
+    check = d.get("check")
+    if not check:
+        return None
+    args = {k: escape(str(v)) if isinstance(v, str) else v for k, v in d.items()}
+    for key in ("price_a", "price_b", "total_a", "total_b", "line_total"):
+        if key in d:
+            args[key] = money(d[key], lang)
+    if "diff" in d:
+        args["diff"] = money(abs(d["diff"]), lang)
+    for key in ("qty_a", "qty_b"):
+        if key in d:
+            args[key] = _qty(d[key])
+    try:
+        return t(lang, f"cc_{check}", **args)
+    except (KeyError, IndexError):
+        return None
+
+
+def render_crosscheck_card(check: PurchaseCheck, lang: str) -> str:
+    """Cross-check card: what matched and what differs between the receipts of one purchase."""
+    result = check.result
+    lines = [f"<b>{t(lang, 'cc_title', n=result.compared_receipts)}</b>"]
+    receipts = ", ".join(
+        f"#{r['id']} {t(lang, 'kind_' + r['receipt_kind'])}{' ★' if r['is_primary'] else ''}"
+        for r in check.receipts
+    )
+    lines.append(t(lang, "cc_receipts", list=escape(receipts)))
+    lines.append("")
+    if result.status is CrossCheckStatus.MATCH:
+        lines.append(t(lang, "cc_match", matched=result.matched_items))
+    else:
+        if result.status is CrossCheckStatus.MISMATCH:
+            lines.append(t(lang, "cc_mismatch"))
+        elif result.status is CrossCheckStatus.PARTIAL:
+            lines.append(t(lang, "cc_partial"))
+        if result.matched_items:
+            lines.append(t(lang, "cc_matched_items", n=result.matched_items))
+        for flag in result.flags:
+            text = describe_crosscheck_flag(flag, lang)
+            if text:
+                lines.append("• " + text)
     return "\n".join(lines)
