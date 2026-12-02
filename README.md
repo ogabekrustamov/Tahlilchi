@@ -45,20 +45,21 @@ Status of each step:
 | QR decode | F3 | ✅ core (real-receipt check pending) |
 | AI extraction | F4 | ✅ M1 |
 | Math / VAT validation | F5 | ✅ core |
-| Fiscal check | F6 | M2 (format check first) |
+| Fiscal check | F6 | ✅ `core/fiscal.py` (parser to confirm on real receipts, see below) |
 | Normalization, overcharge | F7 | ✅ core (needs seed data) |
-| Reply card and buttons | F8 | ✅ minimal (Confirm, Delete) |
-| Complaint draft | F9 | ✅ core (`core/complaint.py`), bot button pending |
-| `/stats`, `/narx`, `/delete`, `/help` | F10 | `/help` ✅, rest M3/M4 |
+| Reply card and buttons | F8 | ✅ Confirm, Edit total, Complaint, Delete, soliq.uz link, cheaper stores |
+| Complaint draft | F9 | ✅ core + Complaint button (contacts to confirm, C9) |
+| `/stats`, `/narx`, `/delete`, `/help`, `/dashboard` | F10 | ✅ |
 | Dashboard | F11 | M2 to M4 |
 | Seed data | F12 | M3 |
-| Multi-receipt cross-check | F13 | ✅ core (`core/crosscheck.py`), bot grouping pending |
+| Multi-receipt cross-check | F13 | ✅ core + bot: album, Add another receipt, auto-suggest Yes/No, Unlink, cross-check card |
 
 ## Repo layout
 
 ```text
 bot/      Telegram bot (aiogram 3): handlers, keyboards, card, texts/{uz,ru,en}.json
-core/     receipt processing, no Telegram code: preprocess, extract, models, pipeline, db
+core/     receipt processing, no Telegram code: preprocess, qr, extract, validate, fiscal,
+          normalize, prices, complaint, crosscheck, purchases, stats, pipeline, db
 db/       schema.sql, seed.sql
 web/      Next.js dashboard (from M2)
 tests/    pytest, fixtures/, eval_accuracy.py
@@ -79,11 +80,35 @@ python -m bot.main
 
 Without `SUPABASE_URL` the bot keeps everything in memory, which is enough to try it locally. To use Supabase:
 
-1. Create a Supabase project, open the SQL editor and run `db/schema.sql`.
-2. Create a **private** storage bucket named `receipts`.
+1. Create a Supabase project, open the SQL editor and run all of `db/schema.sql`. It creates the tables, row-level security, the dashboard views and RPC, and the **private** storage bucket `receipts`. The file is safe to run again after changes.
+2. Optionally run `db/seed.sql` for seed prices.
 3. Put `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in `.env` (the service key is for the backend only; never put it in `web/`).
 
 Each team member should use their own test bot token, since two processes can't long-poll the same bot.
+
+### Bot commands
+
+| Command | What it does |
+| --- | --- |
+| `/start` | create the user, choose uz / ru / en |
+| `/help` | what the bot does; images are processed by the Claude API |
+| `/stats` | this month's spending by category, flagged receipts (a purchase with several receipts counts once) |
+| `/narx sut` | 5 cheapest stores for a product over the last 30 days (fuzzy match, Latin or Cyrillic) |
+| `/dashboard` | a link to the "My receipts" web page, valid 24 hours |
+| `/delete` | after confirmation, deletes all the user's rows and photos |
+| `/cancel` | stop "Edit total" |
+
+Several receipts of one purchase (cashier receipt, fiscal receipt, card slip): send them together as an album, or press **Add another receipt for this purchase** and send the next photo within 10 minutes. If a new receipt looks like an earlier one (same store, within 15 minutes, same total or QR), the bot asks before linking.
+
+### Deploy (Railway)
+
+The repo has a `Dockerfile` (Python 3.12 + zbar) and `railway.json` (1 replica, restart on failure).
+
+1. Railway: New Project → Deploy from GitHub repo → pick this repo. It builds from the `Dockerfile`.
+2. Variables: `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `DASHBOARD_URL`, and optionally `EXTRACT_MODEL`, `NORMALIZE_MODEL`, `OVERCHARGE_THRESHOLD`, `OVERCHARGE_MIN_OBS`.
+3. No port or domain is needed: the bot uses long polling.
+4. Keep exactly one replica, and stop any local copy using the same token, or Telegram returns "Conflict: terminated by other getUpdates request".
+5. Restart check: Railway → Deployments → Restart, then send a photo. Updates sent during the restart are still processed (`drop_pending_updates=False`). Everything except a pending "Add another receipt" lives in Supabase, so nothing else is lost.
 
 ### Tests and eval
 
@@ -102,7 +127,44 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 ## Fiscal QR format (F6 findings)
 
-_To fill in on Day 1: what the QR on 5 to 10 real receipts contains (tax portal URL or parameter string) and whether the receipt page returns the total in plain HTML._
+**To fill in on Day 1 (B6, Bot + Web):** scan 5 to 10 real receipts and record what the QR contains and what the tax portal page shows. The code in `core/fiscal.py` currently assumes the following; change it if the findings differ.
+
+| Question | Assumed in code | Found on real receipts |
+| --- | --- | --- |
+| What the QR contains | URL `https://ofd.soliq.uz/check?t=<terminal>&r=<receipt no>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>`; a bare `t=…&r=…&c=…&s=…` string is turned into that URL | |
+| Host | any `*.soliq.uz` (other hosts are never fetched) | |
+| Is the total in plain HTML? | yes, next to a label like "Jami to'lov" / "Итого" (VAT rows are skipped) | |
+| If the page needs JavaScript | status `qr_unverified` + "Open on soliq.uz" button | |
+
+| # | Store | QR content (shape only, no full fiscal sign) | Page readable without JS? | Total on page = printed total? |
+| --- | --- | --- | --- | --- |
+| 1 | | | | |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+| 5 | | | | |
+
+How to check one receipt quickly:
+
+```bash
+python -c "from core.qr import decode_qr; print(decode_qr(open('receipt.jpg','rb').read()))"
+python -c "import asyncio,sys; from core.fiscal import portal_url, fetch_portal_total; q=sys.argv[1]; print(asyncio.run(fetch_portal_total(q, portal_url(q))))" "<qr string>"
+```
+
+Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `verified` (totals within 1 so'm), `mismatch` (adds a `fiscal` flag with both totals), `qr_unverified` (unreachable, JavaScript page or not parsed). Each QR is fetched once per process, at most 1 request per second, timeout 5 s.
+
+## Dashboard data contract (for `web/`)
+
+The dashboard uses the anon key and can read only these:
+
+| Object | Used by | Columns |
+| --- | --- | --- |
+| `v_prices_by_store` | Page 1 "Prices" | product, unit, unit_size, category, store_name, median_unit_price, observations, last_seen (30 days) |
+| `v_flags_by_store` | Page 2 "Flags" chart | store_name, type, flag_count (includes `cross_check`) |
+| `v_recent_flags` | Page 2 recent list | created_at, type, check_name, store_name (last 50, no user data) |
+| `dashboard_my_receipts(p_token)` RPC | Page 3 "My receipts" | `{receipts: [...with purchase_id, cross_check_status, flags], purchase_flags: [...], monthly: [{month, category, amount}]}`; `null` for a bad or expired token |
+
+`/dashboard` sends `{DASHBOARD_URL}/me?t=<token>`. Call it from the page with `supabase.rpc('dashboard_my_receipts', { p_token: t })`.
 
 ## Team
 
@@ -123,6 +185,7 @@ _To fill in on Day 1: what the QR on 5 to 10 real receipts contains (tax portal 
 - Receipt photos are stored in a private bucket under the user's Telegram ID and are used only to process that receipt.
 - Images are sent to the Claude API (Anthropic) for extraction. `/help` tells users this.
 - The public dashboard shows only aggregate prices and flag counts, never user data.
-- `/delete` (M4) removes all of a user's rows and images.
+- `/delete` removes all of a user's rows (cascade) and every image under their folder in the bucket.
+- `/dashboard` links use a random token that expires after 24 hours; the anon key can't read user tables directly.
 - The bot never sends complaints or contacts any agency on the user's behalf.
 - No API keys are committed; see `.env.example`.
