@@ -1,6 +1,7 @@
 -- Tahlilchi database schema (Supabase / Postgres).
 -- All money is stored as integer so'm (no floats).
--- Run in the Supabase SQL editor, then create a PRIVATE storage bucket named `receipts`.
+-- Run the whole file in the Supabase SQL editor. It is safe to run again:
+-- every statement is "if not exists" / "or replace".
 
 create table if not exists users (
   id bigserial primary key,
@@ -89,13 +90,31 @@ create table if not exists flags (
   purchase_id bigint references purchases(id) on delete cascade, -- set for cross_check flags
   type text not null
     check (type in ('math', 'vat', 'fiscal', 'overcharge', 'low_confidence', 'cross_check')),
-  detail jsonb not null
+  detail jsonb not null,
+  created_at timestamptz default now()
+);
+-- For databases created from an earlier version of this file.
+alter table flags add column if not exists created_at timestamptz default now();
+
+-- /dashboard links (F11 page 3). The bot stores a random token; the dashboard
+-- passes it to dashboard_my_receipts() below. Expired rows are useless and can be purged.
+create table if not exists dashboard_tokens (
+  token text primary key,
+  user_id bigint not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz default now()
 );
 
 create index if not exists receipts_user_idx on receipts (user_id, created_at desc);
 create index if not exists receipt_items_receipt_idx on receipt_items (receipt_id);
 create index if not exists price_obs_product_idx on price_observations (product_id, observed_at desc);
 create index if not exists flags_receipt_idx on flags (receipt_id);
+create index if not exists flags_purchase_idx on flags (purchase_id);
+create index if not exists receipts_purchase_idx on receipts (purchase_id);
+create index if not exists purchases_user_idx on purchases (user_id, created_at desc);
+create index if not exists receipt_items_product_idx on receipt_items (product_id);
+create index if not exists price_obs_item_idx on price_observations (receipt_item_id);
+create index if not exists products_name_idx on products (canonical_name);
 
 -- Row-level security: the bot uses the service key (bypasses RLS).
 -- The dashboard (anon key) can read only the aggregate views below.
@@ -107,6 +126,8 @@ alter table receipts enable row level security;
 alter table receipt_items enable row level security;
 alter table price_observations enable row level security;
 alter table flags enable row level security;
+alter table dashboard_tokens enable row level security;
+-- No policies: with RLS on and no policy, the anon key reads nothing from these tables.
 
 -- Aggregate views for the public dashboard (no user data).
 create or replace view v_prices_by_store as
@@ -127,6 +148,8 @@ join stores s on s.id = po.store_id
 where po.observed_at > now() - interval '30 days'
 group by p.id, s.id;
 
+-- cross_check flags belong to a purchase (receipt_id is null), so the store
+-- comes from the receipt or, failing that, from the purchase.
 create or replace view v_flags_by_store as
 select
   s.id as store_id,
@@ -134,9 +157,104 @@ select
   f.type,
   count(*) as flag_count
 from flags f
-join receipts r on r.id = f.receipt_id
-join stores s on s.id = r.store_id
+left join receipts r on r.id = f.receipt_id
+left join purchases pu on pu.id = f.purchase_id
+join stores s on s.id = coalesce(r.store_id, pu.store_id)
+where f.type <> 'low_confidence'
 group by s.id, f.type;
+
+-- Recent flags for the "Flags" page: store, type and the check name only (no user data).
+create or replace view v_recent_flags as
+select
+  f.id,
+  f.created_at,
+  f.type,
+  f.detail ->> 'check' as check_name,
+  coalesce(s.name_latin, s.name) as store_name
+from flags f
+left join receipts r on r.id = f.receipt_id
+left join purchases pu on pu.id = f.purchase_id
+join stores s on s.id = coalesce(r.store_id, pu.store_id)
+where f.type <> 'low_confidence'
+order by f.created_at desc
+limit 50;
 
 grant select on v_prices_by_store to anon;
 grant select on v_flags_by_store to anon;
+grant select on v_recent_flags to anon;
+
+-- "My receipts" page (F11 page 3). The anon key may call this function only;
+-- it returns one user's data when given an unexpired token from /dashboard.
+create or replace function dashboard_my_receipts(p_token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_user bigint;
+begin
+  select user_id into v_user
+  from dashboard_tokens
+  where token = p_token and expires_at > now();
+  if v_user is null then
+    return null;
+  end if;
+
+  return jsonb_build_object(
+    'receipts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', r.id,
+        'purchase_id', r.purchase_id,
+        'cross_check_status', pu.cross_check_status,
+        'receipt_kind', r.receipt_kind,
+        'is_primary', r.is_primary,
+        'store_name', coalesce(s.name_latin, s.name),
+        'purchased_at', coalesce(r.purchased_at, r.created_at),
+        'total', r.total,
+        'fiscal_status', r.fiscal_status,
+        'flags', coalesce((
+          select jsonb_agg(jsonb_build_object('type', f.type, 'detail', f.detail))
+          from flags f
+          where f.receipt_id = r.id and f.type <> 'low_confidence'
+        ), '[]'::jsonb)
+      ) order by coalesce(r.purchased_at, r.created_at) desc)
+      from receipts r
+      left join stores s on s.id = r.store_id
+      left join purchases pu on pu.id = r.purchase_id
+      where r.user_id = v_user
+    ), '[]'::jsonb),
+    'purchase_flags', coalesce((
+      select jsonb_agg(jsonb_build_object('purchase_id', f.purchase_id, 'detail', f.detail))
+      from flags f
+      join purchases pu on pu.id = f.purchase_id
+      where pu.user_id = v_user and f.type = 'cross_check'
+    ), '[]'::jsonb),
+    -- Spending by month and category, counting each purchase once (primary receipts only).
+    'monthly', coalesce((
+      select jsonb_agg(jsonb_build_object('month', x.month, 'category', x.category, 'amount', x.amount)
+                       order by x.month, x.category)
+      from (
+        select
+          to_char(date_trunc('month', coalesce(r.purchased_at, r.created_at)), 'YYYY-MM') as month,
+          coalesce(p.category, 'other') as category,
+          sum(ri.line_total) as amount
+        from receipts r
+        join receipt_items ri on ri.receipt_id = r.id
+        left join products p on p.id = ri.product_id
+        where r.user_id = v_user and r.is_primary
+        group by 1, 2
+      ) x
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke all on function dashboard_my_receipts(text) from public;
+grant execute on function dashboard_my_receipts(text) to anon;
+
+-- Private bucket for receipt photos ({telegram_id}/{image_hash}.jpg).
+insert into storage.buckets (id, name, public)
+values ('receipts', 'receipts', false)
+on conflict (id) do nothing;
