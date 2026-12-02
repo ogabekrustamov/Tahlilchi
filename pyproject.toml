@@ -1,0 +1,9 @@
+[project]
+name = "tahlilchi"
+version = "0.1.0"
+description = "Telegram bot that verifies shop receipts and catches overcharging"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
