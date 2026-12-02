@@ -1,1 +1,126 @@
 # Tahlilchi
+
+A Telegram bot and web dashboard that protects shoppers in Uzbekistan. Send a photo of a shop receipt, and in under 10 seconds Tahlilchi reads it, checks the fiscal QR against the tax portal, checks the math and VAT, compares prices with other stores, and can draft a complaint you send yourself.
+
+Hackathon track: consumer rights protection and competition. Full technical spec: [SPEC.md](SPEC.md).
+
+## Problem
+
+Shoppers rarely check receipts. Missing fiscal receipts, wrong totals, VAT errors and overcharging go unnoticed, and there is no easy way to see whether a price is fair compared with other shops.
+
+## Solution
+
+1. **Read** the receipt with a vision model (store, date, items, VAT, total, payment method).
+2. **Verify** the fiscal QR code against soliq.uz.
+3. **Check** line math, totals and VAT.
+4. **Compare** each price with what other stores charge and flag overcharges.
+5. **Act**: a ready-to-send complaint draft in Uzbek or Russian.
+6. **Cross-check** several receipts of one purchase (cashier receipt, fiscal receipt, card slip).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Shopper<br/>Telegram] -->|receipt photo| B[bot/<br/>aiogram 3]
+    B --> P[core/pipeline.py]
+    subgraph core [core/ - no Telegram code]
+      P --> PRE[preprocess<br/>rotate, resize, hash]
+      PRE --> QR[qr<br/>pyzbar / OpenCV]
+      QR --> EX[extract<br/>Claude Sonnet 5.5<br/>structured output]
+      EX --> VAL[validate<br/>math, VAT, dates]
+      VAL --> FIS[fiscal<br/>soliq.uz check]
+      FIS --> NORM[normalize + prices<br/>Claude Haiku 5.5, medians]
+    end
+    P <--> DB[(Supabase<br/>Postgres + private<br/>image bucket)]
+    DB --> W[web/<br/>Next.js dashboard]
+    B -->|card + buttons| U
+```
+
+Status of each step:
+
+| Step | Feature | Status |
+| --- | --- | --- |
+| Onboarding, language | F1 | ✅ M1 |
+| Photo intake, preprocessing, dedup | F2 | ✅ M1 |
+| QR decode | F3 | M2 |
+| AI extraction | F4 | ✅ M1 |
+| Math / VAT validation | F5 | M2 |
+| Fiscal check | F6 | M2 (format check first) |
+| Normalization, overcharge | F7 | M3 |
+| Reply card and buttons | F8 | ✅ minimal (Confirm, Delete) |
+| Complaint draft | F9 | M4 |
+| `/stats`, `/narx`, `/delete`, `/help` | F10 | `/help` ✅, rest M3/M4 |
+| Dashboard | F11 | M2 to M4 |
+| Seed data | F12 | M3 |
+| Multi-receipt cross-check | F13 | M4 |
+
+## Repo layout
+
+```text
+bot/      Telegram bot (aiogram 3): handlers, keyboards, card, texts/{uz,ru,en}.json
+core/     receipt processing, no Telegram code: preprocess, extract, models, pipeline, db
+db/       schema.sql, seed.sql
+web/      Next.js dashboard (from M2)
+tests/    pytest, fixtures/, eval_accuracy.py
+```
+
+## How to run
+
+Requirements: Python 3.12+, a Telegram bot token from [@BotFather](https://t.me/BotFather), and an Anthropic API key.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN and ANTHROPIC_API_KEY
+python -m bot.main
+```
+
+Without `SUPABASE_URL` the bot keeps everything in memory, which is enough to try it locally. To use Supabase:
+
+1. Create a Supabase project, open the SQL editor and run `db/schema.sql`.
+2. Create a **private** storage bucket named `receipts`.
+3. Put `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in `.env` (the service key is for the backend only; never put it in `web/`).
+
+Each team member should use their own test bot token, since two processes can't long-poll the same bot.
+
+### Tests and eval
+
+```bash
+pytest                          # unit tests, no network or API key needed
+python -m tests.eval_accuracy   # real API calls on tests/fixtures/, prints accuracy and cost
+```
+
+## Accuracy
+
+Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least 85% correct totals.
+
+| Date | Model | Effort | Receipts | Correct total | Correct date | Correct item count | Cost per receipt |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| _tbd_ | claude-sonnet-5-5 | low | | | | | |
+
+## Fiscal QR format (F6 findings)
+
+_To fill in on Day 1: what the QR on 5 to 10 real receipts contains (tax portal URL or parameter string) and whether the receipt page returns the total in plain HTML._
+
+## Team
+
+| Role | Member | Owns |
+| --- | --- | --- |
+| AI | _name_ | extraction, validation, normalization, eval |
+| Bot | _name_ | Telegram flow, fiscal check, deployment |
+| Web + Pitch | _name_ | dashboard, seed data, slides, demo |
+
+## Mentor feedback log
+
+| When | Mentor | Feedback | What we changed |
+| --- | --- | --- | --- |
+| | | | |
+
+## Privacy
+
+- Receipt photos are stored in a private bucket under the user's Telegram ID and are used only to process that receipt.
+- Images are sent to the Claude API (Anthropic) for extraction. `/help` tells users this.
+- The public dashboard shows only aggregate prices and flag counts, never user data.
+- `/delete` (M4) removes all of a user's rows and images.
+- The bot never sends complaints or contacts any agency on the user's behalf.
+- No API keys are committed; see `.env.example`.
