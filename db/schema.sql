@@ -105,11 +105,42 @@ create table if not exists dashboard_tokens (
   created_at timestamptz default now()
 );
 
+-- Training dataset (opt-in). One row per receipt of a user who agreed with /consent.
+-- model_output is the extraction exactly as the model returned it and is never edited.
+-- label is the best known truth: it starts as model_output and is replaced when the
+-- user confirms or edits the receipt, or when the team verifies it by hand.
+alter table users add column if not exists training_consent boolean not null default false;
+alter table users add column if not exists consent_at timestamptz;
+
+create table if not exists training_samples (
+  id bigserial primary key,
+  receipt_id bigint unique not null references receipts(id) on delete cascade,
+  user_id bigint not null references users(id) on delete cascade,
+  image_path text not null,                  -- same object as receipts.image_path (private bucket)
+  image_width integer,
+  image_height integer,
+  qr_raw text,
+  model text,
+  prompt_version text,                       -- hash of the extraction prompt + schema
+  input_tokens integer,
+  output_tokens integer,
+  latency_ms integer,
+  model_output jsonb not null,
+  label jsonb not null,
+  label_source text not null default 'model'
+    check (label_source in ('model', 'user_confirmed', 'user_edited', 'team_verified')),
+  edited_fields text[] not null default '{}',
+  fiscal_total integer,                      -- total from soliq.uz: an independent check of label.total
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
 create index if not exists receipts_user_idx on receipts (user_id, created_at desc);
 create index if not exists receipt_items_receipt_idx on receipt_items (receipt_id);
 create index if not exists price_obs_product_idx on price_observations (product_id, observed_at desc);
 create index if not exists flags_receipt_idx on flags (receipt_id);
 create index if not exists flags_purchase_idx on flags (purchase_id);
+create index if not exists training_samples_source_idx on training_samples (label_source, created_at);
 create index if not exists receipts_purchase_idx on receipts (purchase_id);
 create index if not exists purchases_user_idx on purchases (user_id, created_at desc);
 create index if not exists receipt_items_product_idx on receipt_items (product_id);
@@ -127,6 +158,7 @@ alter table receipt_items enable row level security;
 alter table price_observations enable row level security;
 alter table flags enable row level security;
 alter table dashboard_tokens enable row level security;
+alter table training_samples enable row level security;
 -- No policies: with RLS on and no policy, the anon key reads nothing from these tables.
 
 -- Aggregate views for the public dashboard (no user data).
