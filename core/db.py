@@ -471,7 +471,7 @@ class SupabaseRepository:
         paths: list[str] = []
         offset = 0
         while True:
-            page = await self._run(lambda: self._client.storage.from_(self._bucket).list(
+            page = await self._run(lambda offset=offset: self._client.storage.from_(self._bucket).list(
                 folder, {"limit": STORAGE_PAGE, "offset": offset}))
             paths += [f"{folder}/{obj['name']}" for obj in page or []]
             if not page or len(page) < STORAGE_PAGE:
@@ -489,7 +489,7 @@ class SupabaseRepository:
         paths_list = sorted(paths)
         for i in range(0, len(paths_list), STORAGE_PAGE):
             chunk = paths_list[i:i + STORAGE_PAGE]
-            await self._run(lambda: self._client.storage.from_(self._bucket).remove(chunk))
+            await self._run(lambda chunk=chunk: self._client.storage.from_(self._bucket).remove(chunk))
         # users -> receipts, purchases, dashboard_tokens cascade; receipts -> items, flags, observations.
         await self._run(lambda: self._t("users").delete().eq("id", user["id"]).execute())
         return True

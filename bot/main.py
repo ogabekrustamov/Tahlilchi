@@ -9,6 +9,9 @@ import sys
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.types import BotCommand
+
+from bot.i18n import LANGUAGES, t
 
 from bot.handlers import build_router
 from core.config import get_settings
@@ -31,8 +34,23 @@ async def main() -> None:
     bot = Bot(settings.telegram_bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     dp.include_router(build_router())
-    await bot.delete_webhook(drop_pending_updates=True)
+    # Keep updates sent while the bot was restarting (e.g. during a Railway redeploy).
+    await bot.delete_webhook(drop_pending_updates=False)
+    await set_commands(bot)
     await dp.start_polling(bot)
+
+
+COMMANDS = ("start", "help", "stats", "narx", "dashboard", "delete")
+
+
+async def set_commands(bot: Bot) -> None:
+    """Command menu in each language (Telegram picks it by the user's app language)."""
+    try:
+        for lang in LANGUAGES:
+            commands = [BotCommand(command=c, description=t(lang, f"cmd_{c}")) for c in COMMANDS]
+            await bot.set_my_commands(commands, language_code=None if lang == "uz" else lang)
+    except Exception:
+        logging.warning("could not set the bot command menu", exc_info=True)
 
 
 if __name__ == "__main__":
