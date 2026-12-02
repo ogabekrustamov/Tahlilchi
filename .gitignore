@@ -26,3 +26,6 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# Exported training data (user photos)
+dataset/
