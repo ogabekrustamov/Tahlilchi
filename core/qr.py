@@ -1,7 +1,8 @@
 """Fiscal QR decode (F3).
 
 Order: pyzbar on the image, pyzbar on a grayscale + thresholded version,
-then OpenCV QRCodeDetector. pyzbar needs the zbar system library
+then OpenCV QRCodeDetector, each at a few scales (thermal-print QR codes
+on real phone photos often decode at only one size). pyzbar needs the zbar system library
 (apt: libzbar0, macOS: brew install zbar); if it is missing we fall back
 to OpenCV only.
 """
@@ -13,6 +14,13 @@ import logging
 
 import numpy as np
 from PIL import Image, ImageOps
+
+try:  # iPhone HEIC photos sent as files
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+except ImportError:
+    pass
 
 log = logging.getLogger(__name__)
 
@@ -57,16 +65,37 @@ def _opencv(img: Image.Image) -> str | None:
     return data or None
 
 
+MAX_SIDE = 2400
+SCALES = (1.0, 0.75, 0.6, 0.5)
+
+
+def _scaled(img: Image.Image, scale: float) -> Image.Image:
+    if scale == 1.0:
+        return img
+    return img.resize((int(img.width * scale), int(img.height * scale)), Image.Resampling.LANCZOS)
+
+
 def decode_qr(image_bytes: bytes) -> str | None:
-    """Return the raw QR string from a receipt image, or None."""
+    """Return the raw QR string from a receipt image, or None.
+
+    Pass the original photo bytes when possible: more pixels, better odds.
+    """
     try:
         img = Image.open(io.BytesIO(image_bytes))
         img.load()
     except OSError:
         return None
     img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
 
-    for attempt in (lambda: _pyzbar(img), lambda: _pyzbar(_thresholded(img)), lambda: _opencv(img)):
+    attempts = []
+    for scale in SCALES:
+        attempts.append(lambda s=scale: _pyzbar(_scaled(img, s)))
+        attempts.append(lambda s=scale: _pyzbar(_thresholded(_scaled(img, s))))
+    for scale in SCALES:
+        attempts.append(lambda s=scale: _opencv(_scaled(img, s)))
+
+    for attempt in attempts:
         try:
             data = attempt()
         except Exception:  # a decoder crash must never break the pipeline

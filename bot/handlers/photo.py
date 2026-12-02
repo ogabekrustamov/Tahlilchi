@@ -18,7 +18,7 @@ from core.pipeline import process_receipt
 log = logging.getLogger(__name__)
 router = Router(name="photo")
 
-IMAGE_MIME_TYPES = {"image/jpeg", "image/png"}
+IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/heic", "image/heif"}
 MAX_FILE_BYTES = 20 * 1024 * 1024  # Bot API download limit
 
 _STATUS_TEXT = {
