@@ -15,6 +15,7 @@ SUM_TOLERANCE_PCT = 0.01    # flag if sum(line_total) differs from total by more
 SUM_TOLERANCE_ABS = 500     # ... or by more than 500 so'm
 LINE_TOLERANCE_PCT = 0.01   # qty * unit_price vs line_total
 VAT_RATE = 12               # VAT is included in prices: vat ~= total * 12 / 112
+OTHER_VAT_RATES = (6,)      # seen on real service receipts ("QQS (6%)")
 VAT_TOLERANCE_PCT = 0.02
 MAX_AGE = timedelta(days=365)
 FUTURE_SLACK = timedelta(hours=1)  # clocks on cash registers drift
@@ -58,6 +59,10 @@ def check_vat(receipt: Receipt) -> list[Flag]:
     if not receipt.vat or not receipt.total:
         return []
     expected = expected_vat(receipt.total)
+    for rate in OTHER_VAT_RATES:
+        other = round(receipt.total * rate / (100 + rate))
+        if not _over(receipt.vat - other, other, VAT_TOLERANCE_PCT):
+            return []
     if _over(receipt.vat - expected, expected, VAT_TOLERANCE_PCT):
         return [Flag(type=FlagType.VAT, detail={
             "vat": receipt.vat, "expected": expected, "total": receipt.total, "rate_pct": VAT_RATE,
