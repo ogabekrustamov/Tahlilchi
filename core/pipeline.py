@@ -98,7 +98,7 @@ async def process_receipt(
         log.info("dedup hit for user=%s hash=%s; no API call", user["id"], prepared.sha256[:12])
         return cached
 
-    qr_raw = await asyncio.to_thread(decode_qr, prepared.jpeg_bytes)
+    qr_raw = await asyncio.to_thread(decode_qr, image_bytes)  # original: more pixels for the QR
 
     outcome = await extract_receipt(prepared.jpeg_bytes, qr_raw, client=client, settings=settings)
     if outcome.status is ExtractionStatus.REFUSED:

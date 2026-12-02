@@ -8,6 +8,13 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+try:  # iPhone HEIC photos sent as files
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+except ImportError:
+    pass
+
 MAX_SIDE = 1500
 JPEG_QUALITY = 85
 
