@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     overcharge_threshold: float = 1.30
     overcharge_min_obs: int = 3
 
+    # Public dashboard base URL (web/ on Vercel); /dashboard sends {dashboard_url}/me?t=<token>.
+    dashboard_url: str = ""
+
     log_level: str = "INFO"
 
     @property
