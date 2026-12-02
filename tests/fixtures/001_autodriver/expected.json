@@ -15,5 +15,8 @@
     }
   ],
   "has_qr": true,
+  "fiscal_module": "YZ231006043577",
+  "fiscal_receipt_number": "37504",
+  "fiscal_sign": "510451924966",
   "notes": "Driving-school service, VAT-exempt (QQSsiz 0%). Item name is wrapped over two lines on the receipt."
 }

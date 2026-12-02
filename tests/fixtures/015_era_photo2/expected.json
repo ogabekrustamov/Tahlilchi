@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "ERA",
+  "tax_id": "31009924050049",
+  "datetime": "2026-11-23T13:14:43+05:00",
+  "total": 35000,
+  "vat": 0,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "Масла эфирные",
+      "qty": 1,
+      "unit_price": 35000,
+      "line_total": 35000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "VG544170048028",
+  "fiscal_receipt_number": "3072",
+  "fiscal_sign": "649854451006",
+  "notes": "Same receipt as 002, different photo. Cardholder name blurred."
+}

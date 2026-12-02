@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "«Anglesey Food» MChJ XK (Korzinka - IT Park)",
+  "tax_id": "202099756",
+  "datetime": "2026-12-02T14:01:44+05:00",
+  "total": 7580,
+  "vat": 812,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "Ugra Hot Lunch tovuq 90g",
+      "qty": 2,
+      "unit_price": 3790,
+      "line_total": 7580
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "UZ210317220188",
+  "fiscal_receipt_number": "130268",
+  "fiscal_sign": "405713739911",
+  "notes": "Qty 2. Promo QR at the top, fiscal QR at the bottom. Cardholder name blurred."
+}

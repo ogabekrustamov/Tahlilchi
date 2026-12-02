@@ -15,5 +15,8 @@
     }
   ],
   "has_qr": true,
+  "fiscal_module": "VG544170048028",
+  "fiscal_receipt_number": "3072",
+  "fiscal_sign": "649854451006",
   "notes": "Fiscal receipt and card terminal slip printed together. VAT-exempt (QQS siz). Cardholder name blurred."
 }

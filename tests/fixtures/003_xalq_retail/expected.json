@@ -22,5 +22,8 @@
   ],
   "discount": 2400,
   "has_qr": true,
+  "fiscal_module": "LG420211614936",
+  "fiscal_receipt_number": "109679",
+  "fiscal_sign": "105621157306",
   "notes": "Item names are cut off on the receipt. Prints CHEGIRMA (discount) 2400 but JAMI and the card payment are both 19580. QR is torn at the bottom edge and does not decode."
 }

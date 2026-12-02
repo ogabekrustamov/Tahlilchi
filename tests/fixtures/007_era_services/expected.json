@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "ERA",
+  "tax_id": "307906109",
+  "datetime": "2026-11-17T15:04:58+05:00",
+  "total": 850000,
+  "vat": 48113,
+  "payment_method": "cash",
+  "items": [
+    {
+      "name": "Barcha turdagi xizmatlar",
+      "qty": 1,
+      "unit_price": 850000,
+      "line_total": 850000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": null,
+  "fiscal_receipt_number": "20653",
+  "fiscal_sign": null,
+  "notes": "Legal name \"SAFINAT TRADE AND DEVELOPMENT\" MChJ. VAT rate printed as 6% (48 113,21). Paid cash (Naqd). Third digit of STIR is hard to read (30?906109)."
+}

@@ -19,7 +19,9 @@ from pathlib import Path
 from core.config import get_settings
 from core.extract import ExtractionStatus, extract_receipt, make_client
 from core.preprocess import prepare_image
-from core.qr import decode_qr
+from core.db import parse_purchased_at
+from core.pipeline import fiscal_link
+from core.qr import FISCAL_MARKER, decode_qr
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -55,7 +57,7 @@ async def run(limit: int | None) -> None:
         return
 
     n = ok_total = ok_date = ok_count = failures = 0
-    qr_expected = qr_read = 0
+    qr_expected = qr_read = link_ok = 0
     tokens_in = tokens_out = 0
     latencies: list[float] = []
 
@@ -69,7 +71,7 @@ async def run(limit: int | None) -> None:
         qr_raw = decode_qr(raw)
         if expected.get("has_qr"):
             qr_expected += 1
-            qr_read += qr_raw is not None
+            qr_read += qr_raw is not None and FISCAL_MARKER in qr_raw
         outcome = await extract_receipt(prepared.jpeg_bytes, qr_raw, client=client, settings=settings)
         n += 1
         tokens_in += outcome.input_tokens
@@ -85,6 +87,8 @@ async def run(limit: int | None) -> None:
         t_ok = got.total == expected.get("total")
         d_ok = _same_minute(got.datetime, expected.get("datetime"))
         c_ok = len(got.items) == len(expected.get("items", []))
+        if expected.get("has_qr"):
+            link_ok += fiscal_link(qr_raw, got, parse_purchased_at(got.datetime)).url is not None
         ok_total += t_ok
         ok_date += d_ok
         ok_count += c_ok
@@ -106,7 +110,8 @@ async def run(limit: int | None) -> None:
     print(f"Correct date:       {ok_date / n:.0%}")
     print(f"Correct item count: {ok_count / n:.0%}")
     if qr_expected:
-        print(f"QR decoded:         {qr_read}/{qr_expected}  (target: 4 of 5 readable QRs)")
+        print(f"Fiscal QR decoded:  {qr_read}/{qr_expected}  (target: 4 of 5 readable QRs)")
+        print(f"Fiscal link found:  {link_ok}/{qr_expected}  (QR, or rebuilt from printed FM / receipt no / sign)")
     print(f"Median latency:     {latencies[len(latencies) // 2]:.1f}s")
     print(f"Tokens: {tokens_in} in / {tokens_out} out; est. cost ${cost:.4f} (${cost / n:.4f} per receipt)")
 
