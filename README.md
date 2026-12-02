@@ -42,17 +42,17 @@ Status of each step:
 | --- | --- | --- |
 | Onboarding, language | F1 | ✅ M1 |
 | Photo intake, preprocessing, dedup | F2 | ✅ M1 |
-| QR decode | F3 | M2 |
+| QR decode | F3 | ✅ core (real-receipt check pending) |
 | AI extraction | F4 | ✅ M1 |
-| Math / VAT validation | F5 | M2 |
+| Math / VAT validation | F5 | ✅ core |
 | Fiscal check | F6 | M2 (format check first) |
-| Normalization, overcharge | F7 | M3 |
+| Normalization, overcharge | F7 | ✅ core (needs seed data) |
 | Reply card and buttons | F8 | ✅ minimal (Confirm, Delete) |
-| Complaint draft | F9 | M4 |
+| Complaint draft | F9 | ✅ core (`core/complaint.py`), bot button pending |
 | `/stats`, `/narx`, `/delete`, `/help` | F10 | `/help` ✅, rest M3/M4 |
 | Dashboard | F11 | M2 to M4 |
 | Seed data | F12 | M3 |
-| Multi-receipt cross-check | F13 | M4 |
+| Multi-receipt cross-check | F13 | ✅ core (`core/crosscheck.py`), bot grouping pending |
 
 ## Repo layout
 
@@ -108,7 +108,7 @@ _To fill in on Day 1: what the QR on 5 to 10 real receipts contains (tax portal 
 
 | Role | Member | Owns |
 | --- | --- | --- |
-| AI | _name_ | extraction, validation, normalization, eval |
+| AI | rahmatullakhujaev | extraction, validation, normalization, eval |
 | Bot | _name_ | Telegram flow, fiscal check, deployment |
 | Web + Pitch | _name_ | dashboard, seed data, slides, demo |
 
