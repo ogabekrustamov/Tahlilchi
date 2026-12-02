@@ -14,6 +14,7 @@ from bot.card import render_card
 from bot.handlers.common import send_crosscheck, user_language
 from bot.i18n import t
 from bot.keyboards import receipt_keyboard
+from core.dataset import mark_edited
 from core.db import DatabaseError, get_repository
 from core.fiscal import parse_amount
 from core.pipeline import apply_total_edit
@@ -64,6 +65,7 @@ async def on_new_total(message: Message, state: FSMContext) -> None:
             return
         updated = apply_total_edit(current, total)
         await repo.update_receipt(user["id"], receipt_id, updated)
+        await mark_edited(repo, receipt_id, updated.receipt)
         check = await recheck_purchase(repo, current.purchase_id) if current.purchase_id else None
     except DatabaseError:
         await message.answer(t(lang, "error"))

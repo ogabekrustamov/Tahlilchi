@@ -30,7 +30,7 @@
   "confirmed": "✅ Confirmed",
   "deleted": "🗑 Receipt deleted.",
   "not_found": "Receipt not found.",
-  "help": "Tahlilchi checks shop receipts: sums, VAT, the fiscal QR code and prices.\n\nSend a receipt photo. Send several receipts of one purchase together (as an album) to compare them.\nImages are processed by the Claude API (Anthropic).\n\n/stats: this month's spending\n/narx sut: cheapest stores for a product\n/dashboard: your receipts on the web\n/delete: delete all your data\n/start: change language\n/help: help",
+  "help": "Tahlilchi checks shop receipts: sums, VAT, the fiscal QR code and prices.\n\nSend a receipt photo. Send several receipts of one purchase together (as an album) to compare them.\nImages are processed by the Claude API (Anthropic).\n\n/stats: this month's spending\n/narx sut: cheapest stores for a product\n/dashboard: your receipts on the web\n/consent: use my receipts to improve recognition\n/delete: delete all your data\n/start: change language\n/help: help",
   "cmd_start": "Change language",
   "cmd_help": "Help",
   "cmd_stats": "This month's spending",
@@ -103,5 +103,13 @@
   "delete_done": "🗑 All your data was deleted. Send /start to begin again.",
   "dashboard_link": "Your receipts page. The link works for 24 hours; don't share it.",
   "dashboard_open": "🌐 Open my receipts",
-  "dashboard_not_configured": "The web dashboard is not available yet."
+  "dashboard_not_configured": "The web dashboard is not available yet.",
+  "consent_ask": "Can we keep your receipt photos and the data read from them to improve receipt recognition?\n\n• Only the Tahlilchi team uses them; they are never published or sold.\n• You can change this any time with /consent.\n• /delete removes everything, including these.",
+  "consent_yes": "✅ Yes, you can use them",
+  "consent_no": "No, thanks",
+  "consent_saved_yes": "Thank you! Your receipts will help improve recognition. Change it with /consent.",
+  "consent_saved_no": "OK, your receipts won't be kept for training. Change it with /consent.",
+  "consent_status_yes": "Now: your receipts are used to improve recognition.",
+  "consent_status_no": "Now: your receipts are not used for training.",
+  "cmd_consent": "Use my receipts to improve recognition"
 }

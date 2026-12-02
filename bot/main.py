@@ -40,7 +40,7 @@ async def main() -> None:
     await dp.start_polling(bot)
 
 
-COMMANDS = ("start", "help", "stats", "narx", "dashboard", "delete")
+COMMANDS = ("start", "help", "stats", "narx", "dashboard", "consent", "delete")
 
 
 async def set_commands(bot: Bot) -> None:
