@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import anthropic
 import httpx2
-import pytest
 
 from core.config import Settings
 from core.extract import ExtractionStatus, build_user_content, extract_receipt
