@@ -54,3 +54,14 @@ def test_garbage_bytes_return_none():
 def test_opencv_fallback_when_pyzbar_missing(monkeypatch):
     monkeypatch.setattr(qr, "pyzbar", None)
     assert decode_qr(_receipt_with_qr()) == URL
+
+
+FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
+
+
+@pytest.mark.parametrize("fixture,expected_prefix", [
+    ("001_autodriver", "https://ofd.soliq.uz/check?t=YZ231006043577"),
+    ("002_era", "https://ofd.soliq.uz/check?t=VG544170048028"),
+])
+def test_real_receipt_qr(fixture, expected_prefix):
+    assert decode_qr((FIXTURES / fixture / "image.jpg").read_bytes()).startswith(expected_prefix)
