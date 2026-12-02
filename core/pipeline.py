@@ -1,7 +1,7 @@
 """process_receipt: photo bytes -> ReceiptResult (no Telegram code here).
 
 Flow: preprocess -> dedup by hash -> QR decode -> extract -> validate ->
-(fiscal check, F6) -> normalize items -> price check -> store image + rows
+fiscal check (F6) -> normalize items -> price check -> store image + rows
 -> price observations.
 """
 
@@ -16,7 +16,8 @@ import anthropic
 from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
-from core.models import CheaperOption, FiscalResult, FiscalStatus, Flag, Receipt, ReceiptResult, ResultStatus
+from core.fiscal import check_fiscal
+from core.models import CheaperOption, Flag, Receipt, ReceiptResult, ResultStatus
 from core.normalize import normalize_items
 from core.preprocess import InvalidImageError, prepare_image
 from core.prices import WINDOW, cheaper_option, overcharge_flag, unit_price_for
@@ -111,8 +112,8 @@ async def process_receipt(
         return ReceiptResult(status=ResultStatus.NOT_RECEIPT, image_hash=prepared.sha256)
 
     flags: list[Flag] = validate(receipt)
-    # F6 (fiscal.py): replace this with the soliq.uz check once the QR format is known.
-    fiscal = FiscalResult(status=FiscalStatus.NO_QR if qr_raw is None else FiscalStatus.QR_UNVERIFIED)
+    fiscal, fiscal_flag_list = await check_fiscal(qr_raw, receipt)
+    flags += fiscal_flag_list
 
     result = ReceiptResult(
         status=ResultStatus.OK,
