@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 from pydantic import BaseModel
 
-from core.models import Flag, FlagType
+from core.models import CheaperOption, Flag, FlagType
 
 WINDOW = timedelta(days=30)
 
@@ -24,14 +24,6 @@ class Observation(BaseModel):
     observed_at: datetime
     source: str = "user"  # 'user' | 'seed'
     receipt_id: int | None = None
-
-
-class CheaperOption(BaseModel):
-    item_index: int
-    store_id: int
-    store_name: str
-    unit_price: int
-    saving: int  # so'm per unit versus what the user paid
 
 
 def unit_price_for(qty: float, unit_price: int | None, line_total: int | None) -> int | None:

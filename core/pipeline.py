@@ -1,23 +1,75 @@
 """process_receipt: photo bytes -> ReceiptResult (no Telegram code here).
 
-M1 flow: preprocess -> dedup by hash -> extract -> store image + rows.
-Later milestones plug in here: QR decode (F3), validation (F5),
-fiscal check (F6), normalization and prices (F7).
+Flow: preprocess -> dedup by hash -> QR decode -> extract -> validate ->
+(fiscal check, F6) -> normalize items -> price check -> store image + rows
+-> price observations.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from datetime import datetime
 
 import anthropic
 
 from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
-from core.models import FiscalResult, FiscalStatus, Flag, ReceiptResult, ResultStatus
+from core.models import CheaperOption, FiscalResult, FiscalStatus, Flag, Receipt, ReceiptResult, ResultStatus
+from core.normalize import normalize_items
 from core.preprocess import InvalidImageError, prepare_image
+from core.prices import WINDOW, cheaper_option, overcharge_flag, unit_price_for
+from core.qr import decode_qr
+from core.validate import TASHKENT, validate
 
 log = logging.getLogger(__name__)
+
+MAX_CHEAPER_LINES = 3
+
+
+async def check_prices(
+    receipt: Receipt,
+    store_id: int | None,
+    repo: Repository,
+    settings: Settings,
+    *,
+    client: anthropic.AsyncAnthropic | None = None,
+    now: datetime | None = None,
+) -> tuple[list[int | None], list[Flag], list[CheaperOption]]:
+    """Normalize items, then flag overcharges and find cheaper stores (F7).
+
+    Returns (product id per item, overcharge flags, up to 3 cheaper options).
+    Any failure degrades to "no price data" instead of failing the receipt.
+    """
+    if not receipt.items:
+        return [], [], []
+    now = now or datetime.now(TASHKENT)
+    specs = await normalize_items([i.name for i in receipt.items], client=client, settings=settings)
+
+    product_ids: list[int | None] = []
+    for spec in specs:
+        product_ids.append(await repo.get_or_create_product(spec) if spec else None)
+
+    known = sorted({pid for pid in product_ids if pid is not None})
+    observations = await repo.price_observations(known, now - WINDOW)
+
+    flags: list[Flag] = []
+    options: list[CheaperOption] = []
+    for idx, (item, pid) in enumerate(zip(receipt.items, product_ids)):
+        price = unit_price_for(item.qty, item.unit_price, item.line_total)
+        if pid is None or price is None:
+            continue
+        obs = observations.get(pid, [])
+        flag = overcharge_flag(idx, item.name, price, obs,
+                               threshold=settings.overcharge_threshold, min_obs=settings.overcharge_min_obs)
+        if flag:
+            flags.append(flag)
+        option = cheaper_option(idx, price, store_id, obs)
+        if option:
+            options.append(option)
+    options.sort(key=lambda o: o.saving, reverse=True)
+    return product_ids, flags, options[:MAX_CHEAPER_LINES]
 
 
 async def process_receipt(
@@ -26,6 +78,7 @@ async def process_receipt(
     *,
     repo: Repository | None = None,
     client: anthropic.AsyncAnthropic | None = None,
+    normalize_client: anthropic.AsyncAnthropic | None = None,
     settings: Settings | None = None,
 ) -> ReceiptResult:
     settings = settings or get_settings()
@@ -45,7 +98,7 @@ async def process_receipt(
         log.info("dedup hit for user=%s hash=%s; no API call", user["id"], prepared.sha256[:12])
         return cached
 
-    qr_raw: str | None = None  # F3 (M2): decode the fiscal QR here.
+    qr_raw = await asyncio.to_thread(decode_qr, prepared.jpeg_bytes)
 
     outcome = await extract_receipt(prepared.jpeg_bytes, qr_raw, client=client, settings=settings)
     if outcome.status is ExtractionStatus.REFUSED:
@@ -57,7 +110,8 @@ async def process_receipt(
     if not receipt.is_receipt:
         return ReceiptResult(status=ResultStatus.NOT_RECEIPT, image_hash=prepared.sha256)
 
-    flags: list[Flag] = []  # F5 validation and F7 overcharge flags are added in M2/M3.
+    flags: list[Flag] = validate(receipt)
+    # F6 (fiscal.py): replace this with the soliq.uz check once the QR format is known.
     fiscal = FiscalResult(status=FiscalStatus.NO_QR if qr_raw is None else FiscalStatus.QR_UNVERIFIED)
 
     result = ReceiptResult(
@@ -65,9 +119,20 @@ async def process_receipt(
         receipt=receipt,
         flags=flags,
         fiscal=fiscal,
+        qr_raw=qr_raw,
         image_hash=prepared.sha256,
         purchased_at=parse_purchased_at(receipt.datetime),
     )
+
+    product_ids: list[int | None] = []
+    try:
+        result.store_id = await repo.get_or_create_store(receipt)
+        product_ids, price_flags, result.cheaper = await check_prices(
+            receipt, result.store_id, repo, settings, client=normalize_client
+        )
+        result.flags += price_flags
+    except DatabaseError:
+        log.warning("price check skipped: database error")
 
     path = image_path_for(telegram_id, prepared.sha256)
     try:
@@ -77,8 +142,29 @@ async def process_receipt(
         path = None
 
     try:
-        result.receipt_id = await repo.save_receipt(user["id"], result, path)
+        result.receipt_id, item_ids = await repo.save_receipt(user["id"], result, path, product_ids or None)
+        await _record_observations(repo, result, product_ids, item_ids)
     except DatabaseError:
         # The user still gets the extracted card; buttons that need an id are hidden.
         log.warning("could not save receipt; replying without persistence")
     return result
+
+
+async def _record_observations(
+    repo: Repository, result: ReceiptResult, product_ids: list[int | None], item_ids: list[int]
+) -> None:
+    """Add this receipt's prices (source='user'). Single receipts are primary (F13)."""
+    receipt = result.receipt
+    if receipt is None or result.store_id is None or not product_ids:
+        return
+    observed_at = result.purchased_at or datetime.now(TASHKENT)
+    if observed_at.tzinfo is None:
+        observed_at = observed_at.replace(tzinfo=TASHKENT)
+    rows = []
+    for item, pid, iid in zip(receipt.items, product_ids, item_ids):
+        price = unit_price_for(item.qty, item.unit_price, item.line_total)
+        if pid is None or price is None:
+            continue
+        rows.append({"product_id": pid, "store_id": result.store_id, "unit_price": price,
+                     "observed_at": observed_at, "source": "user", "receipt_item_id": iid})
+    await repo.add_price_observations(rows)
