@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import logging
+from datetime import datetime
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -39,13 +40,17 @@ except ImportError:
     log.warning("opencv not available")
 
 
-def _pyzbar(img: Image.Image) -> str | None:
+FISCAL_MARKER = "soliq.uz"  # fiscal QR links to ofd.soliq.uz; stores also print promo QRs
+
+
+def _pyzbar(img: Image.Image) -> list[str]:
     if pyzbar is None:
-        return None
-    for symbol in pyzbar.decode(img, symbols=[ZBarSymbol.QRCODE]):
-        if symbol.data:
-            return symbol.data.decode("utf-8", errors="replace")
-    return None
+        return []
+    return [
+        s.data.decode("utf-8", errors="replace")
+        for s in pyzbar.decode(img, symbols=[ZBarSymbol.QRCODE])
+        if s.data
+    ]
 
 
 def _thresholded(img: Image.Image) -> Image.Image:
@@ -57,16 +62,16 @@ def _thresholded(img: Image.Image) -> Image.Image:
     return gray.point(lambda p: 255 if p > 128 else 0)
 
 
-def _opencv(img: Image.Image) -> str | None:
+def _opencv(img: Image.Image) -> list[str]:
     if cv2 is None:
-        return None
+        return []
     arr = np.asarray(img.convert("RGB"))[:, :, ::-1]  # RGB -> BGR
     data, _, _ = cv2.QRCodeDetector().detectAndDecode(arr)
-    return data or None
+    return [data] if data else []
 
 
 MAX_SIDE = 2400
-SCALES = (1.0, 0.75, 0.6, 0.5)
+SCALES = (1.0, 0.75, 0.6, 0.5, 0.4, 0.33)
 
 
 def _scaled(img: Image.Image, scale: float) -> Image.Image:
@@ -78,7 +83,8 @@ def _scaled(img: Image.Image, scale: float) -> Image.Image:
 def decode_qr(image_bytes: bytes) -> str | None:
     """Return the raw QR string from a receipt image, or None.
 
-    Pass the original photo bytes when possible: more pixels, better odds.
+    Prefers the fiscal (soliq.uz) QR over promo QRs; falls back to the first
+    QR found. Pass the original photo bytes when possible: more pixels.
     """
     try:
         img = Image.open(io.BytesIO(image_bytes))
@@ -95,12 +101,38 @@ def decode_qr(image_bytes: bytes) -> str | None:
     for scale in SCALES:
         attempts.append(lambda s=scale: _opencv(_scaled(img, s)))
 
+    first: str | None = None
     for attempt in attempts:
         try:
-            data = attempt()
+            found = attempt()
         except Exception:  # a decoder crash must never break the pipeline
             log.exception("QR decoder failed")
-            data = None
-        if data:
-            return data.strip()
-    return None
+            found = []
+        for data in found:
+            data = data.strip()
+            if FISCAL_MARKER in data:
+                return data
+            first = first or data
+    return first
+
+
+def build_soliq_url(
+    fiscal_module: str | None,
+    receipt_number: str | None,
+    purchased_at: datetime | None,
+    fiscal_sign: str | None,
+) -> str | None:
+    """Rebuild the tax-portal link from fields printed on the receipt.
+
+    Fallback for when the QR is torn or too blurry to decode. Real fiscal QRs
+    have the form https://ofd.soliq.uz/check?t=<FM>&r=<receipt no>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>.
+    """
+    if not (fiscal_module and receipt_number and purchased_at and fiscal_sign):
+        return None
+    fm = "".join(fiscal_module.split()).upper()
+    r = str(int("".join(ch for ch in receipt_number if ch.isdigit()) or "0"))
+    sign = "".join(ch for ch in fiscal_sign if ch.isdigit())
+    if not fm or r == "0" or not sign:
+        return None
+    c = purchased_at.strftime("%Y%m%d%H%M%S")
+    return f"https://ofd.soliq.uz/check?t={fm}&r={r}&c={c}&s={sign}"
