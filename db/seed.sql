@@ -1,0 +1,13 @@
+-- Seed data (F12, milestone M3). Hand-entered prices from public shop websites,
+-- inserted with source = 'seed'. No automated scraping.
+-- Fill in during M3; keep amounts as integer so'm.
+
+-- insert into stores (name, name_latin, tax_id) values
+--   ('Korzinka', 'Korzinka', null),
+--   ('Makro', 'Makro', null);
+--
+-- insert into products (canonical_name, unit, unit_size, category) values
+--   ('milk', 'l', 1, 'food');
+--
+-- insert into price_observations (product_id, store_id, unit_price, observed_at, source)
+-- values (1, 1, 12000, now(), 'seed');
