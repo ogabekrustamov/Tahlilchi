@@ -22,6 +22,9 @@ SAMPLE = Receipt(
     payment_method="card",
     language="mixed",
     low_confidence_fields=[],
+    fiscal_module="UZ210317220188",
+    fiscal_receipt_number="130269",
+    fiscal_sign="397022433342",
 )
 
 
