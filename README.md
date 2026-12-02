@@ -98,11 +98,11 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 | Date | Model | Effort | Receipts | Correct total | Correct date | Correct item count | Cost per receipt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| _tbd_ | claude-sonnet-5-5 | low | | | | | |
+| _run `python -m tests.eval_accuracy` with your key_ | claude-sonnet-5-5 | low | 15 | | | | |
 
 ## Fiscal QR format (F6 findings)
 
-First 3 real receipts (more to add). The fiscal QR is a **URL to the tax portal**:
+Checked on 11 real receipts (15 photos in `tests/fixtures/`). The fiscal QR is a **URL to the tax portal**:
 
 ```text
 https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>
@@ -112,9 +112,12 @@ https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s
 | --- | --- | --- | --- | --- | --- |
 | AUTODRIVER STUDY | YZ231006043577 | 37504 | 20261127093111 | 510451924966 | yes |
 | ERA | VG544170048028 | 3072 | 20261123131443 | 649854451006 | yes |
-| XALQ RETAIL | | | | | no (QR torn at the edge) |
+| XALQ RETAIL | LG420211614936 | 109679 | 20261125221220 | 105621157306 | yes in the sideways photo; no in the photo where the QR is torn |
+| Korzinka (2 receipts) | UZ210317220188 | 130268, 130269 | 20261202140144, 20261202140211 | 405713739911, 397022433342 | yes (a promo QR sits above it; we prefer the soliq.uz one) |
 
-The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt, so they can be cross-checked without the portal. Still to check (B6): whether the `ofd.soliq.uz/check` page returns the total in plain HTML or needs JavaScript.
+- The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt (FM / TI, Chek raqami / # / RS, date, FB / FS / Fiskal belgi). When the QR can't be read, `core/qr.py: build_soliq_url` rebuilds the same link from those printed fields, which the model extracts.
+- QR decoding works on 8 of 15 photos. Failures are curled or shadowed paper and one torn QR. With the rebuilt link, 13 of 15 have a portal URL.
+- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. Still to check (B6): whether the `ofd.soliq.uz/check` page returns the total in plain HTML or needs JavaScript.
 
 ## Team
 
