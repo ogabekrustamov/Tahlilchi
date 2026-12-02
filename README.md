@@ -69,6 +69,8 @@ tests/    pytest, fixtures/, eval_accuracy.py
 Requirements: Python 3.12+, a Telegram bot token from [@BotFather](https://t.me/BotFather), and an Anthropic API key.
 
 ```bash
+# QR decoding needs zbar: sudo apt install libzbar0  (macOS: brew install zbar)
+# Without it the bot falls back to OpenCV only.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN and ANTHROPIC_API_KEY

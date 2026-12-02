@@ -1,0 +1,56 @@
+import io
+
+import pytest
+import qrcode
+from PIL import Image, ImageDraw, ImageFilter
+
+from core import qr
+from core.qr import decode_qr
+
+URL = "https://ofd.soliq.uz/check?t=UZ191211502853&r=1234&c=20261201182000&s=461742151431"
+
+
+def _receipt_with_qr(data=URL, scale=1.0, blur=0.0, rotate=0, contrast_low=False) -> bytes:
+    page = Image.new("RGB", (900, 1600), "white")
+    draw = ImageDraw.Draw(page)
+    for y in range(80, 900, 40):
+        draw.text((60, y), "Sut 1l      2 x 12 000      24 000", fill="black")
+    code = qrcode.make(data, box_size=6, border=2).convert("RGB")
+    if scale != 1.0:
+        code = code.resize((int(code.width * scale), int(code.height * scale)))
+    page.paste(code, (250, 1000))
+    if contrast_low:
+        page = page.point(lambda p: 110 + p // 4)  # grey on grey, like a faded thermal print
+    if blur:
+        page = page.filter(ImageFilter.GaussianBlur(blur))
+    if rotate:
+        page = page.rotate(rotate, expand=True, fillcolor="white")
+    buf = io.BytesIO()
+    page.save(buf, format="JPEG", quality=85)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("kwargs", [
+    {},
+    {"scale": 0.7},
+    {"blur": 1.0},
+    {"rotate": 90},
+    {"contrast_low": True},
+])
+def test_decodes_receipt_qr(kwargs):
+    assert decode_qr(_receipt_with_qr(**kwargs)) == URL
+
+
+def test_no_qr_returns_none():
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 800), "white").save(buf, format="JPEG")
+    assert decode_qr(buf.getvalue()) is None
+
+
+def test_garbage_bytes_return_none():
+    assert decode_qr(b"not an image") is None
+
+
+def test_opencv_fallback_when_pyzbar_missing(monkeypatch):
+    monkeypatch.setattr(qr, "pyzbar", None)
+    assert decode_qr(_receipt_with_qr()) == URL
