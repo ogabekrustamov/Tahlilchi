@@ -80,6 +80,16 @@ class ResultStatus(StrEnum):
     ERROR = "error"
 
 
+class CheaperOption(BaseModel):
+    """A cheaper store for one item (F7 "Cheaper at" line)."""
+
+    item_index: int
+    store_id: int
+    store_name: str
+    unit_price: int
+    saving: int  # so'm per unit versus what the user paid
+
+
 class ReceiptResult(BaseModel):
     """What the pipeline hands back to the bot (or any other caller)."""
 
@@ -88,6 +98,9 @@ class ReceiptResult(BaseModel):
     receipt: Receipt | None = None
     flags: list[Flag] = Field(default_factory=list)
     fiscal: FiscalResult = Field(default_factory=FiscalResult)
+    cheaper: list[CheaperOption] = Field(default_factory=list)  # up to 3 items
+    qr_raw: str | None = None
+    store_id: int | None = None
     image_hash: str | None = None
     cached: bool = False  # True when returned from a previous identical upload
     purchased_at: datetime | None = None

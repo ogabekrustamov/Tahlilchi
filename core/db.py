@@ -14,6 +14,8 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from core.config import Settings, get_settings
+from core.normalize import ProductSpec
+from core.prices import Observation
 from core.models import FiscalResult, FiscalStatus, Flag, Receipt, ReceiptResult, ResultStatus
 
 log = logging.getLogger(__name__)
@@ -61,7 +63,14 @@ class Repository(Protocol):
     async def set_language(self, telegram_id: int, language: str) -> None: ...
     async def find_receipt_by_hash(self, user_id: int, image_hash: str) -> ReceiptResult | None: ...
     async def upload_image(self, path: str, jpeg_bytes: bytes) -> None: ...
-    async def save_receipt(self, user_id: int, result: ReceiptResult, image_path: str | None) -> int: ...
+    async def get_or_create_store(self, receipt: Receipt) -> int | None: ...
+    async def get_or_create_product(self, spec: ProductSpec) -> int: ...
+    async def price_observations(self, product_ids: list[int], since: datetime) -> dict[int, list[Observation]]: ...
+    async def save_receipt(
+        self, user_id: int, result: ReceiptResult, image_path: str | None,
+        product_ids: list[int | None] | None = None,
+    ) -> tuple[int, list[int]]: ...
+    async def add_price_observations(self, rows: list[dict[str, Any]]) -> None: ...
     async def set_confirmed(self, user_id: int, receipt_id: int) -> bool: ...
     async def delete_receipt(self, user_id: int, receipt_id: int) -> bool: ...
 
@@ -75,6 +84,10 @@ class MemoryRepository:
         self.receipts: dict[int, dict[str, Any]] = {}
         self.flags: dict[int, list[dict[str, Any]]] = {}
         self.images: dict[str, bytes] = {}
+        self.stores: dict[int, dict[str, Any]] = {}
+        self.products: dict[tuple, int] = {}
+        self.items: dict[int, dict[str, Any]] = {}
+        self.observations: list[dict[str, Any]] = []
 
     async def get_user(self, telegram_id: int) -> dict[str, Any] | None:
         return self.users.get(telegram_id)
@@ -99,21 +112,63 @@ class MemoryRepository:
     async def upload_image(self, path: str, jpeg_bytes: bytes) -> None:
         self.images[path] = jpeg_bytes
 
-    async def save_receipt(self, user_id: int, result: ReceiptResult, image_path: str | None) -> int:
+    async def get_or_create_store(self, receipt: Receipt) -> int | None:
+        if not receipt.store_name:
+            return None
+        for sid, row in self.stores.items():
+            if row["name"] == receipt.store_name and row["tax_id"] == receipt.tax_id:
+                return sid
+        sid = next(self._ids)
+        self.stores[sid] = {"id": sid, "name": receipt.store_name, "name_latin": receipt.store_name_latin,
+                            "tax_id": receipt.tax_id}
+        return sid
+
+    async def get_or_create_product(self, spec: ProductSpec) -> int:
+        if spec.key not in self.products:
+            self.products[spec.key] = next(self._ids)
+        return self.products[spec.key]
+
+    async def price_observations(self, product_ids: list[int], since: datetime) -> dict[int, list[Observation]]:
+        out: dict[int, list[Observation]] = {pid: [] for pid in product_ids}
+        for o in self.observations:
+            if o["product_id"] in out and o["observed_at"] >= since:
+                store = self.stores.get(o["store_id"], {})
+                out[o["product_id"]].append(Observation(
+                    product_id=o["product_id"], store_id=o["store_id"],
+                    store_name=store.get("name_latin") or store.get("name") or "?",
+                    unit_price=o["unit_price"], observed_at=o["observed_at"], source=o["source"],
+                ))
+        return out
+
+    async def save_receipt(
+        self, user_id: int, result: ReceiptResult, image_path: str | None,
+        product_ids: list[int | None] | None = None,
+    ) -> tuple[int, list[int]]:
         assert result.receipt is not None
         rid = next(self._ids)
         self.receipts[rid] = {
             "id": rid,
             "user_id": user_id,
+            "store_id": result.store_id,
             "image_hash": result.image_hash,
             "image_path": image_path,
+            "qr_raw": result.qr_raw,
             "raw_json": result.receipt.model_dump(mode="json"),
             "fiscal_status": result.fiscal.status.value,
             "fiscal_total": result.fiscal.fiscal_total,
             "confirmed": False,
         }
         self.flags[rid] = [f.model_dump(mode="json") for f in result.flags]
-        return rid
+        item_ids = []
+        for idx, it in enumerate(result.receipt.items):
+            iid = next(self._ids)
+            pid = product_ids[idx] if product_ids else None
+            self.items[iid] = {"id": iid, "receipt_id": rid, "name_raw": it.name, "product_id": pid}
+            item_ids.append(iid)
+        return rid, item_ids
+
+    async def add_price_observations(self, rows: list[dict[str, Any]]) -> None:
+        self.observations.extend(rows)
 
     async def set_confirmed(self, user_id: int, receipt_id: int) -> bool:
         row = self.receipts.get(receipt_id)
@@ -128,6 +183,10 @@ class MemoryRepository:
             return False
         del self.receipts[receipt_id]
         self.flags.pop(receipt_id, None)
+        item_ids = {iid for iid, it in self.items.items() if it["receipt_id"] == receipt_id}
+        for iid in item_ids:
+            del self.items[iid]
+        self.observations = [o for o in self.observations if o.get("receipt_item_id") not in item_ids]
         if row.get("image_path"):
             self.images.pop(row["image_path"], None)
         return True
@@ -203,7 +262,7 @@ class SupabaseRepository:
             )
         )
 
-    async def _get_or_create_store(self, receipt: Receipt) -> int | None:
+    async def get_or_create_store(self, receipt: Receipt) -> int | None:
         if not receipt.store_name:
             return None
         query = self._client.table("stores").select("id").eq("name", receipt.store_name)
@@ -218,10 +277,49 @@ class SupabaseRepository:
         )
         return res.data[0]["id"]
 
-    async def save_receipt(self, user_id: int, result: ReceiptResult, image_path: str | None) -> int:
+    async def get_or_create_product(self, spec: ProductSpec) -> int:
+        row = {"canonical_name": spec.canonical_name, "unit": spec.unit, "unit_size": spec.unit_size,
+               "category": spec.category}
+        res = await self._run(
+            lambda: self._client.table("products")
+            .upsert(row, on_conflict="canonical_name,unit,unit_size")
+            .execute()
+        )
+        return res.data[0]["id"]
+
+    async def price_observations(self, product_ids: list[int], since: datetime) -> dict[int, list[Observation]]:
+        out: dict[int, list[Observation]] = {pid: [] for pid in product_ids}
+        if not product_ids:
+            return out
+        res = await self._run(
+            lambda: self._client.table("price_observations")
+            .select("product_id, store_id, unit_price, observed_at, source, stores(name, name_latin)")
+            .in_("product_id", product_ids)
+            .gte("observed_at", since.isoformat())
+            .execute()
+        )
+        for o in res.data:
+            store = o.get("stores") or {}
+            out[o["product_id"]].append(Observation(
+                product_id=o["product_id"], store_id=o["store_id"],
+                store_name=store.get("name_latin") or store.get("name") or "?",
+                unit_price=o["unit_price"], observed_at=o["observed_at"], source=o["source"],
+            ))
+        return out
+
+    async def add_price_observations(self, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        payload = [{**r, "observed_at": r["observed_at"].isoformat()} for r in rows]
+        await self._run(lambda: self._client.table("price_observations").insert(payload).execute())
+
+    async def save_receipt(
+        self, user_id: int, result: ReceiptResult, image_path: str | None,
+        product_ids: list[int | None] | None = None,
+    ) -> tuple[int, list[int]]:
         receipt = result.receipt
         assert receipt is not None
-        store_id = await self._get_or_create_store(receipt)
+        store_id = result.store_id
         row = {
             "user_id": user_id,
             "receipt_kind": receipt.receipt_kind,
@@ -230,6 +328,7 @@ class SupabaseRepository:
             "total": receipt.total,
             "vat": receipt.vat,
             "payment_method": receipt.payment_method,
+            "qr_raw": result.qr_raw,
             "fiscal_status": result.fiscal.status.value,
             "fiscal_total": result.fiscal.fiscal_total,
             "image_path": image_path,
@@ -239,22 +338,25 @@ class SupabaseRepository:
         res = await self._run(lambda: self._client.table("receipts").insert(row).execute())
         receipt_id = res.data[0]["id"]
 
+        item_ids: list[int] = []
         if receipt.items:
             items = [
                 {
                     "receipt_id": receipt_id,
                     "name_raw": it.name,
+                    "product_id": product_ids[idx] if product_ids else None,
                     "qty": it.qty,
                     "unit_price": it.unit_price,
                     "line_total": it.line_total,
                 }
-                for it in receipt.items
+                for idx, it in enumerate(receipt.items)
             ]
-            await self._run(lambda: self._client.table("receipt_items").insert(items).execute())
+            res = await self._run(lambda: self._client.table("receipt_items").insert(items).execute())
+            item_ids = [r["id"] for r in res.data]
         if result.flags:
             flags = [{"receipt_id": receipt_id, "type": f.type.value, "detail": f.detail} for f in result.flags]
             await self._run(lambda: self._client.table("flags").insert(flags).execute())
-        return receipt_id
+        return receipt_id, item_ids
 
     async def set_confirmed(self, user_id: int, receipt_id: int) -> bool:
         res = await self._run(
