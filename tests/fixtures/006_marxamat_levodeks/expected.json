@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "\"MARXAMAT MED PHARM\"",
+  "tax_id": "306447934",
+  "datetime": "2026-12-01T20:25:01+05:00",
+  "total": 11000,
+  "vat": 1179,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "ЛЕВОДЕКС 500 МГ ТАБ №6",
+      "qty": 1,
+      "unit_price": 11000,
+      "line_total": 11000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "VG544170043529",
+  "fiscal_receipt_number": "6253",
+  "fiscal_sign": "685670530024",
+  "notes": "Pharmacy. VAT printed as 1 178,57 (12% included). Cashier name blurred. QR on curled paper."
+}
