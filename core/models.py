@@ -95,6 +95,7 @@ class ReceiptResult(BaseModel):
 
     status: ResultStatus
     receipt_id: int | None = None
+    purchase_id: int | None = None  # set once the receipt is linked to a purchase (F13)
     receipt: Receipt | None = None
     flags: list[Flag] = Field(default_factory=list)
     fiscal: FiscalResult = Field(default_factory=FiscalResult)
