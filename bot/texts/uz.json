@@ -61,7 +61,7 @@
   "cancelled": "Bekor qilindi.",
   "complaint_working": "✍️ Shikoyat matni tayyorlanmoqda...",
   "complaint_header": "📝 Shikoyat loyihasi. Nusxa oling, ismingiz va telefoningizni yozing va o'zingiz yuboring:",
-  "complaint_where": "Qayerga yuborish mumkin:\n• Iste'molchi huquqlari: Raqobatni rivojlantirish va iste'molchilar huquqlarini himoya qilish qo'mitasi\n• Fiskal chek berilmagan yoki noto'g'ri: Soliq qo'mitasi (soliq.uz)\n\nTahlilchi sizning nomingizdan hech narsa yubormaydi.",
+  "complaint_where": "Qayerga yuborish mumkin:\n• Iste'molchi huquqlari, narx: Raqobat qo'mitasi. Call-markaz 1159 yoki 71-207-48-00, onlayn murojaat: raqobat.gov.uz/uz/xizmatlar/jismoniy-va-yuridik-shaxslarni-murojaatlari/ , Telegram: t.me/RaqobatGovUz\n• Fiskal chek berilmagan yoki noto'g'ri: Soliq qo'mitasi. Ishonch telefoni 1198, soliq.uz\n\nTahlilchi sizning nomingizdan hech narsa yubormaydi.",
   "complaint_failed": "Hozir shikoyat matnini tayyorlab bo'lmadi. Keyinroq urinib ko'ring.",
   "complaint_no_flags": "Bu chekda muammo topilmadi, shikoyat uchun asos yo'q.",
   "add_receipt_prompt": "Shu xaridning keyingi chekini 10 daqiqa ichida yuboring.",

@@ -61,7 +61,7 @@
   "cancelled": "Cancelled.",
   "complaint_working": "✍️ Writing a complaint draft...",
   "complaint_header": "📝 Complaint draft. Copy it, fill in your name and phone, and send it yourself:",
-  "complaint_where": "Where to file it:\n• Consumer rights: the Competition Promotion and Consumer Protection Committee\n• Missing or wrong fiscal receipt: the Tax Committee (soliq.uz)\n\nTahlilchi never sends anything on your behalf.",
+  "complaint_where": "Where to file it:\n• Consumer rights and prices: the Competition and Consumer Protection Committee. Call center 1159 or 71-207-48-00, online appeal: raqobat.gov.uz/en/appeals-of-individuals-and-legal-entities/ , Telegram: t.me/RaqobatGovUz\n• Missing or wrong fiscal receipt: the Tax Committee. Hotline 1198, soliq.uz\n\nTahlilchi never sends anything on your behalf.",
   "complaint_failed": "Could not write the complaint right now. Please try again later.",
   "complaint_no_flags": "No problems were found on this receipt, so there is nothing to complain about.",
   "add_receipt_prompt": "Send the next receipt of this purchase within 10 minutes.",
