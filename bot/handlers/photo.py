@@ -21,9 +21,12 @@ from bot.handlers.common import db_user_id, send_crosscheck, user_language
 from bot.i18n import t
 from bot.keyboards import link_keyboard, receipt_keyboard
 from bot.linking import albums, pending_links
+from bot.menu import main_menu
+from core.config import get_settings
 from core.db import DatabaseError, get_repository
-from core.models import ReceiptResult, ResultStatus
-from core.pipeline import process_receipt
+from core.fiscal_browser import check_portal
+from core.models import FiscalStatus, ReceiptResult, ResultStatus
+from core.pipeline import apply_portal_check, apply_portal_total, process_receipt
 from core.purchases import link_receipts, suggest_link
 
 log = logging.getLogger(__name__)
@@ -63,6 +66,7 @@ async def _process_one(message: Message, bot: Bot, file_id: str, lang: str) -> R
 
     if result.status is ResultStatus.OK:
         await status_msg.edit_text(render_card(result, lang), reply_markup=receipt_keyboard(result, lang))
+        schedule_fiscal_check(status_msg, result, message.from_user.id, lang)
         return result if result.receipt_id is not None else None
 
     key = _STATUS_TEXT.get(result.status)
@@ -70,6 +74,47 @@ async def _process_one(message: Message, bot: Bot, file_id: str, lang: str) -> R
         key = "invalid_image" if result.error == "invalid_image" else "error"
     await status_msg.edit_text(t(lang, key))
     return None
+
+
+_background: set[asyncio.Task] = set()
+
+
+def schedule_fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
+    """After the card is sent, read the total from the soliq.uz page and update the card (F6)."""
+    mode = get_settings().fiscal_check
+    # A re-sent photo (cached) that is still unverified is checked too.
+    if mode != "browser" or result.receipt_id is None \
+            or result.fiscal.status is not FiscalStatus.QR_UNVERIFIED or not result.fiscal.url:
+        log.info("soliq.uz check skipped: mode=%s saved=%s cached=%s status=%s url=%s qr=%s",
+                 mode, result.receipt_id is not None, result.cached, result.fiscal.status.value,
+                 bool(result.fiscal.url), (result.qr_raw or "")[:60])
+        return
+    log.info("soliq.uz check started for receipt %s", result.receipt_id)
+    task = asyncio.create_task(_fiscal_check(card_msg, result, telegram_id, lang))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
+    try:
+        check = await check_portal(result.fiscal.url)
+        if check.portal is None and check.total is None:
+            log.info("soliq.uz check for receipt %s found nothing (%s)", result.receipt_id, check.reason)
+            return  # the card keeps the soliq.uz link and the Yes/No buttons
+        repo = get_repository()
+        user_id = await db_user_id(telegram_id)
+        current = await repo.get_receipt(user_id, result.receipt_id) if user_id else None
+        if current is None or current.receipt is None or current.fiscal.status is not FiscalStatus.QR_UNVERIFIED:
+            return  # deleted, or the user already answered
+        if check.portal is not None:
+            updated = apply_portal_check(current, check.portal)   # every field and item
+        else:
+            updated = apply_portal_total(current, check.total)    # total only
+        await repo.update_receipt(user_id, result.receipt_id, updated)
+        await card_msg.edit_text(render_card(updated, lang), reply_markup=receipt_keyboard(updated, lang))
+        log.info("soliq.uz check for receipt %s: %s", result.receipt_id, updated.fiscal.status.value)
+    except Exception:
+        log.warning("background fiscal check failed", exc_info=True)
 
 
 async def _after_single(message: Message, result: ReceiptResult, lang: str) -> None:
@@ -161,4 +206,4 @@ async def on_document(message: Message, bot: Bot) -> None:
 @router.message(F.text & ~F.text.startswith("/"))
 async def on_text(message: Message) -> None:
     lang = await user_language(message.from_user.id)
-    await message.answer(t(lang, "send_photo"))
+    await message.answer(t(lang, "send_photo"), reply_markup=main_menu(lang))

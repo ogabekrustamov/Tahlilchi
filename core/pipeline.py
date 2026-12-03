@@ -16,7 +16,8 @@ import anthropic
 from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
-from core.fiscal import check_fiscal, fiscal_flags, status_for
+from core.fiscal import check_fiscal, fiscal_flags, status_for, user_fiscal_answer
+from core.fiscal_compare import PortalReceipt, compare
 from core.models import (
     CheaperOption, FiscalResult, FiscalStatus, Flag, FlagType, Receipt, ReceiptResult, ResultStatus,
 )
@@ -133,7 +134,7 @@ async def process_receipt(
     # Fiscal check (F6): use the QR if it is a tax-portal link, otherwise a link
     # rebuilt from the printed fiscal fields (FM, receipt no., time, fiscal sign).
     fiscal_qr = fiscal_link(qr_raw, receipt, purchased_at).url or qr_raw
-    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt)
+    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt, fetch=settings.fiscal_check == "html")
     flags += fiscal_flag_list
 
     result = ReceiptResult(
@@ -208,3 +209,41 @@ def apply_total_edit(result: ReceiptResult, new_total: int) -> ReceiptResult:
     kept = [f for f in result.flags if f.type is FlagType.OVERCHARGE]
     flags = validate(receipt) + fiscal_flags(receipt, fiscal) + kept
     return result.model_copy(update={"receipt": receipt, "fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_fiscal_answer(result: ReceiptResult, matches: bool) -> ReceiptResult:
+    """User compared the receipt with soliq.uz (F6): verified, or a fiscal mismatch flag."""
+    assert result.receipt is not None
+    fiscal, new_flags = user_fiscal_answer(result.receipt, result.fiscal, matches)
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + new_flags
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_portal_total(result: ReceiptResult, portal_total: int) -> ReceiptResult:
+    """Total read from the soliq.uz page (browser check): verified or mismatch with both totals."""
+    assert result.receipt is not None
+    fiscal = result.fiscal.model_copy(update={
+        "status": status_for(result.receipt.total, portal_total), "fiscal_total": portal_total})
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + fiscal_flags(result.receipt, fiscal)
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_portal_check(result: ReceiptResult, portal: PortalReceipt) -> ReceiptResult:
+    """Full comparison with the soliq.uz receipt: verified, or mismatch listing every difference."""
+    assert result.receipt is not None
+    receipt = result.receipt
+    differences = compare(receipt, portal)
+    fiscal = result.fiscal.model_copy(update={
+        "status": FiscalStatus.MISMATCH if differences else FiscalStatus.VERIFIED,
+        "fiscal_total": portal.total,
+    })
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL]
+    if differences:
+        flags.append(Flag(type=FlagType.FISCAL, detail={
+            "reason": "mismatch",
+            "receipt_total": receipt.total,
+            "fiscal_total": portal.total,
+            "diff": (receipt.total or 0) - (portal.total or 0),
+            "differences": differences,
+        }))
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
 
     overcharge_threshold: float = 1.30
     overcharge_min_obs: int = 3
+    # How the fiscal check reads soliq.uz (F6). The portal is a JavaScript app, so:
+    # "browser": open the page in headless Chromium after the card is sent and update the card;
+    # "html": plain HTTP fetch (only useful if the portal serves HTML again); "off": no check.
+    # In every mode the card also has "total matches / doesn't match" buttons as a fallback.
+    fiscal_check: Literal["browser", "html", "off"] = "browser"
 
     # Public dashboard base URL (web/ on Vercel); /dashboard sends {dashboard_url}/me?t=<token>.
     dashboard_url: str = ""
