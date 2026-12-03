@@ -133,7 +133,7 @@ async def process_receipt(
     # Fiscal check (F6): use the QR if it is a tax-portal link, otherwise a link
     # rebuilt from the printed fiscal fields (FM, receipt no., time, fiscal sign).
     fiscal_qr = fiscal_link(qr_raw, receipt, purchased_at).url or qr_raw
-    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt, fetch=settings.fiscal_fetch)
+    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt, fetch=settings.fiscal_check == "html")
     flags += fiscal_flag_list
 
     result = ReceiptResult(
@@ -215,4 +215,13 @@ def apply_fiscal_answer(result: ReceiptResult, matches: bool) -> ReceiptResult:
     assert result.receipt is not None
     fiscal, new_flags = user_fiscal_answer(result.receipt, result.fiscal, matches)
     flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + new_flags
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_portal_total(result: ReceiptResult, portal_total: int) -> ReceiptResult:
+    """Total read from the soliq.uz page (browser check): verified or mismatch with both totals."""
+    assert result.receipt is not None
+    fiscal = result.fiscal.model_copy(update={
+        "status": status_for(result.receipt.total, portal_total), "fiscal_total": portal_total})
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + fiscal_flags(result.receipt, fiscal)
     return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})

@@ -21,9 +21,11 @@ from bot.handlers.common import db_user_id, send_crosscheck, user_language
 from bot.i18n import t
 from bot.keyboards import link_keyboard, receipt_keyboard
 from bot.linking import albums, pending_links
+from core.config import get_settings
 from core.db import DatabaseError, get_repository
-from core.models import ReceiptResult, ResultStatus
-from core.pipeline import process_receipt
+from core.fiscal_browser import rendered_total
+from core.models import FiscalStatus, ReceiptResult, ResultStatus
+from core.pipeline import apply_portal_total, process_receipt
 from core.purchases import link_receipts, suggest_link
 
 log = logging.getLogger(__name__)
@@ -63,6 +65,7 @@ async def _process_one(message: Message, bot: Bot, file_id: str, lang: str) -> R
 
     if result.status is ResultStatus.OK:
         await status_msg.edit_text(render_card(result, lang), reply_markup=receipt_keyboard(result, lang))
+        schedule_fiscal_check(status_msg, result, message.from_user.id, lang)
         return result if result.receipt_id is not None else None
 
     key = _STATUS_TEXT.get(result.status)
@@ -70,6 +73,36 @@ async def _process_one(message: Message, bot: Bot, file_id: str, lang: str) -> R
         key = "invalid_image" if result.error == "invalid_image" else "error"
     await status_msg.edit_text(t(lang, key))
     return None
+
+
+_background: set[asyncio.Task] = set()
+
+
+def schedule_fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
+    """After the card is sent, read the total from the soliq.uz page and update the card (F6)."""
+    if (get_settings().fiscal_check != "browser" or result.receipt_id is None or result.cached
+            or result.fiscal.status is not FiscalStatus.QR_UNVERIFIED or not result.fiscal.url):
+        return
+    task = asyncio.create_task(_fiscal_check(card_msg, result, telegram_id, lang))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
+    try:
+        fetched = await rendered_total(result.fiscal.url)
+        if fetched.total is None:
+            return  # the card keeps the soliq.uz link and the Yes/No buttons
+        repo = get_repository()
+        user_id = await db_user_id(telegram_id)
+        current = await repo.get_receipt(user_id, result.receipt_id) if user_id else None
+        if current is None or current.receipt is None or current.fiscal.status is not FiscalStatus.QR_UNVERIFIED:
+            return  # deleted, or the user already answered
+        updated = apply_portal_total(current, fetched.total)
+        await repo.update_receipt(user_id, result.receipt_id, updated)
+        await card_msg.edit_text(render_card(updated, lang), reply_markup=receipt_keyboard(updated, lang))
+    except Exception:
+        log.warning("background fiscal check failed", exc_info=True)
 
 
 async def _after_single(message: Message, result: ReceiptResult, lang: str) -> None:

@@ -74,6 +74,7 @@ Requirements: Python 3.12+, a Telegram bot token from [@BotFather](https://t.me/
 # Without it the bot falls back to OpenCV only.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+playwright install chromium   # headless browser for the soliq.uz check
 cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN and ANTHROPIC_API_KEY
 python -m bot.main
 ```
@@ -144,7 +145,7 @@ https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s
 
 - The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt (FM / TI, Chek raqami / # / RS, date, FB / FS / Fiskal belgi). When the QR can't be read, `core/qr.py: build_soliq_url` rebuilds the same link from those printed fields, which the model extracts.
 - QR decoding works on 8 of 15 photos. Failures are curled or shadowed paper and one torn QR. With the rebuilt link, 13 of 15 have a portal URL.
-- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. **B6 result (03.12.2026):** `ofd.soliq.uz/check` is a JavaScript app. The HTML is an empty shell, and the receipt comes from `POST new-ofd.soliq.uz/api/payment` with an HMAC signature (`X-Signature`) made by the site's own frontend. We don't imitate that signature: it is their access control, and the spec rules out automated requests to the portal. So the bot builds the link, the user opens it with "Open on soliq.uz" and taps "total matches" (→ `verified`) or "doesn't match" (→ `mismatch` + fiscal flag). `FISCAL_FETCH=true` re-enables the HTML fetcher in `core/fiscal.py` in case an official API appears.
+- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. **B6 result (03.12.2026):** `ofd.soliq.uz/check` is a JavaScript app: the HTML is an empty shell and the page's own script loads the receipt from a signed private API. So after the card is sent, the bot opens the official page in headless Chromium (`core/fiscal_browser.py`, Playwright), the way a person's browser does, reads the total from the rendered page and edits the card to `verified` or `mismatch`. It never calls the private API itself; one page at a time, at most 1 per second, each link once, 15 s timeout. If the page can't be read, the card keeps the "Open on soliq.uz" link and "total matches / doesn't match" buttons. `FISCAL_CHECK=browser|html|off` picks the mode. Debug one receipt: `python -m core.fiscal_browser "<soliq.uz link>"`.
 
 How to check one receipt quickly:
 
@@ -153,7 +154,7 @@ python -c "from core.qr import decode_qr; print(decode_qr(open('receipt.jpg','rb
 python -c "import asyncio,sys; from core.fiscal import portal_url, fetch_portal_total; q=sys.argv[1]; print(asyncio.run(fetch_portal_total(q, portal_url(q))))" "<qr string>"
 ```
 
-Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `qr_unverified` (link built, waiting for the user to compare), `verified` (user confirmed the totals match, or the fetcher found them within 1 so'm), `mismatch` (adds a `fiscal` flag). With `FISCAL_FETCH=true` each QR is fetched at most once per process, at most 1 request per second, timeout 5 s.
+Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `qr_unverified` (link built; the page check is running or failed, so the user can compare), `verified` (portal total within 1 so'm, or confirmed by the user), `mismatch` (adds a `fiscal` flag).
 
 ## Dashboard data contract (for `web/`)
 
