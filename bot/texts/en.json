@@ -117,5 +117,14 @@
   "fd_item_qty": "{name}: quantity receipt {receipt}, soliq.uz {portal}",
   "fd_item_total": "{name}: amount receipt {receipt}, soliq.uz {portal}",
   "fd_item_missing": "{name} ({receipt}) is not on soliq.uz: not fiscalized",
-  "fd_item_extra": "extra on soliq.uz: {name} ({portal})"
+  "fd_item_extra": "extra on soliq.uz: {name} ({portal})",
+  "menu_narx": "🔎 Compare prices",
+  "menu_stats": "📊 My spending",
+  "menu_dashboard": "🌐 My receipts (web)",
+  "menu_help": "❓ Help",
+  "menu_language": "🌍 Language",
+  "menu_delete": "🗑 Delete my data",
+  "menu_placeholder": "Send a receipt photo or tap a button",
+  "narx_ask": "Which product? Type its name, for example: milk, sugar, banana.",
+  "menu_ready": "Send a receipt photo. Everything else is on the buttons below."
 }
