@@ -1,4 +1,4 @@
-import Nav from "@/components/Nav";
+import PageHead from "@/components/PageHead";
 import StackedBars, { Legend } from "@/components/StackedBars";
 import { FLAG_COLORS, FLAG_LABELS, dateTime } from "@/lib/format";
 import { getSupabase, type RecentFlag, type StoreFlagRow } from "@/lib/supabase";
@@ -34,20 +34,18 @@ export default async function FlagsPage() {
 
   return (
     <>
-      <Nav active="/flags" />
-      <h1>Ogohlantirishlar</h1>
-      <p className="lead">Qaysi do‘konlarning cheklarida eng ko‘p muammo topilgan.</p>
+      <PageHead title="Ogohlantirishlar" lead="Qaysi do‘konlarning cheklarida eng ko‘p muammo topilgan." />
       {!supabase ? (
         <p className="note">Supabase ulanmagan: NEXT_PUBLIC_SUPABASE_URL va NEXT_PUBLIC_SUPABASE_ANON_KEY ni kiriting.</p>
       ) : error ? (
         <p className="note">Ma’lumotni yuklab bo‘lmadi: {error}</p>
       ) : (
         <>
-          <h2>Do‘konlar bo‘yicha</h2>
           {top.length === 0 ? (
             <p className="note">Hali ogohlantirish yo‘q.</p>
           ) : (
             <div className="card">
+              <h2>Do‘konlar bo‘yicha</h2>
               <Legend items={TYPES.map((t) => ({ label: FLAG_LABELS[t], color: FLAG_COLORS[t] }))} />
               <StackedBars
                 rows={top.map((s) => ({
@@ -63,17 +61,17 @@ export default async function FlagsPage() {
             </div>
           )}
 
-          <h2>So‘nggi ogohlantirishlar</h2>
           {recent.length === 0 ? (
-            <p className="note">Hali ogohlantirish yo‘q.</p>
+            <p className="note section">Hali ogohlantirish yo‘q.</p>
           ) : (
-            <div className="card">
-              <ul className="plain">
+            <div className="card section">
+              <h2>So‘nggi ogohlantirishlar</h2>
+              <ul className="alerts">
                 {recent.map((f) => (
                   <li key={f.id}>
                     <span>
                       <strong>{f.store_name}</strong>{" "}
-                      <span className="pill bad">{FLAG_LABELS[f.type] ?? f.type}</span>
+                      <span className={`pill ${f.type === "overcharge" || f.type === "cross_check" ? "warn" : "bad"}`}>{FLAG_LABELS[f.type] ?? f.type}</span>
                     </span>
                     <span className="muted">{dateTime(f.created_at)}</span>
                   </li>

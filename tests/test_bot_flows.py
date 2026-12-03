@@ -277,10 +277,21 @@ async def test_dashboard_link(repo, monkeypatch):
                         lambda: Settings(_env_file=None, dashboard_url="https://dash.example/"))
     chat = Chat()
     await commands.cmd_dashboard(chat.message())
-    url = chat.sent[-1][1].inline_keyboard[0][0].url
+    button = chat.sent[-1][1].inline_keyboard[0][0]
+    url = button.web_app.url  # https: opens inside Telegram as a Mini App
     token = url.split("t=")[1]
-    assert url.startswith("https://dash.example/me?t=")
+    assert url.startswith("https://dash.example/me?t=") and button.url is None
     assert repo.dashboard_tokens[token]["expires_at"] > datetime.now(TASHKENT)
+
+
+async def test_dashboard_link_local_http_is_a_plain_link(repo, monkeypatch):
+    await make_user(repo)
+    monkeypatch.setattr(commands, "get_settings",
+                        lambda: Settings(_env_file=None, dashboard_url="http://localhost:3000"))
+    chat = Chat()
+    await commands.cmd_dashboard(chat.message())
+    button = chat.sent[-1][1].inline_keyboard[0][0]
+    assert button.url.startswith("http://localhost:3000/me?t=") and button.web_app is None
 
 
 # --- card texts -----------------------------------------------------------------------

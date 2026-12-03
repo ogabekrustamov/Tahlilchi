@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
-import Nav from "@/components/Nav";
 import { describeFlag } from "@/lib/flags";
 import { FISCAL_LABELS, FLAG_LABELS, dateTime, money } from "@/lib/format";
 import { portalExpired, soliqUrl } from "@/lib/soliq";
@@ -50,8 +49,7 @@ async function photoUrl(path: string | null): Promise<string | null> {
 function Shell({ token, children }: { token?: string; children: React.ReactNode }) {
   return (
     <>
-      <Nav active="/me" />
-      {token ? <p style={{ margin: "0 0 12px" }}><Link href={`/me?t=${encodeURIComponent(token)}`}>← Mening cheklarim</Link></p> : null}
+      {token ? <Link className="back" href={`/me?t=${encodeURIComponent(token)}`}>← Mening cheklarim</Link> : null}
       {children}
     </>
   );
@@ -82,7 +80,7 @@ export default async function ReceiptPage({
   return (
     <Shell token={token}>
       <h1>{r.store_name ?? "Noma’lum do‘kon"}</h1>
-      <p className="lead">
+      <p className="lead" style={{ marginBottom: 18 }}>
         {KIND[r.receipt_kind ?? "other"] ?? "Chek"} · {r.purchased_at ? dateTime(r.purchased_at) : "sana noma’lum"}
         {r.store_tax_id ? ` · STIR ${r.store_tax_id}` : ""}
       </p>
@@ -95,7 +93,7 @@ export default async function ReceiptPage({
             {r.payment_method ? <tr><td className="muted">To‘lov</td><td className="muted">{PAYMENT[r.payment_method] ?? r.payment_method}</td></tr> : null}
           </tbody></table>
 
-          <h2>soliq.uz</h2>
+          <h2 style={{ marginTop: 18 }}>soliq.uz</h2>
           <p style={{ margin: "0 0 8px" }}>
             {r.fiscal_status ? <span className={`pill ${r.fiscal_status === "verified" ? "good" : r.fiscal_status === "qr_unverified" ? "" : "bad"}`}>
               {FISCAL_LABELS[r.fiscal_status] ?? r.fiscal_status}</span> : null}
@@ -109,7 +107,7 @@ export default async function ReceiptPage({
             <p className="note">Chekda fiskal QR kod topilmadi.</p>
           )}
 
-          <h2>Muammolar</h2>
+          <h2 style={{ marginTop: 18 }}>Muammolar</h2>
           {problems.some((p) => p.length) ? (
             <ul className="problems">
               {problems.flatMap((lines, i) => lines.map((line, j) => (
@@ -118,7 +116,7 @@ export default async function ReceiptPage({
             </ul>
           ) : <p className="muted">Muammo topilmadi.</p>}
 
-          <h2>Mahsulotlar</h2>
+          <h2 style={{ marginTop: 18 }}>Mahsulotlar</h2>
           {r.items.length ? (
             <table className="items"><tbody>
               {r.items.map((it, i) => (
@@ -132,7 +130,7 @@ export default async function ReceiptPage({
         </div>
 
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Chek rasmi</h2>
+          <h2>Chek rasmi</h2>
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photo} alt="Chek rasmi" style={{ width: "100%", borderRadius: 8, display: "block" }} />
