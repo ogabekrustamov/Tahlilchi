@@ -123,7 +123,9 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 | Date | Model | Effort | Receipts | Correct total | Correct date | Correct item count | Cost per receipt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| _run `python -m tests.eval_accuracy` with your key_ | claude-sonnet-5-5 | low | 15 | | | | |
+| 2026-12-03 | claude-sonnet-5-5 | low | 15 (11 distinct receipts) | 100% | 93% | 100% | $0.013 (median 3.0 s) |
+
+Fiscal QR decoded on 8 of 15 photos; a tax-portal link was found (QR or rebuilt from printed fields) on 13 of 15.
 
 ## Fiscal QR format (F6 findings)
 
