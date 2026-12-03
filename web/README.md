@@ -30,4 +30,13 @@ npm run dev                      # http://localhost:3000
    To show receipt photos, also add `SUPABASE_SERVICE_KEY` (server-only, no `NEXT_PUBLIC_` prefix: it never reaches the browser). The server uses it only to sign a 10-minute photo link after the token check passed.
 3. Deploy, then set the bot's `DASHBOARD_URL` to the Vercel URL (no trailing slash) so `/dashboard` links to `<url>/me?t=...`.
 
+## Telegram Mini App
+
+The same site runs inside Telegram. With an `https://` `DASHBOARD_URL`, the bot:
+
+- sends `/dashboard` (and the "🌐 Cheklarim (veb)" button) as a **web app button**, so "My receipts" opens inside Telegram with the user's 24-hour token;
+- sets the chat **menu button** (next to the message field) to open the dashboard home.
+
+Inside Telegram the sidebar becomes a bottom tab bar (`components/TelegramInit.tsx` loads Telegram's `telegram-web-app.js`, calls `ready()` and `expand()`). Nothing to configure in @BotFather. With an `http://localhost` URL the bot falls back to a normal link, because Telegram allows only https for web apps.
+
 Prices and flags are cached for 60 seconds.

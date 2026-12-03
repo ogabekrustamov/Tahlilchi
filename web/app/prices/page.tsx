@@ -1,4 +1,4 @@
-import Nav from "@/components/Nav";
+import PageHead from "@/components/PageHead";
 import PriceTable from "@/components/PriceTable";
 import { getSupabase, type PriceRow } from "@/lib/supabase";
 
@@ -16,12 +16,10 @@ export default async function PricesPage() {
 
   return (
     <>
-      <Nav active="/prices" />
-      <h1>Narxlar</h1>
-      <p className="lead">
-        Oxirgi 30 kundagi o‘rtacha (mediana) narx, 1 kg, 1 l yoki 1 dona uchun.
-        Eng arzon do‘kon yashil rangda, “Farq” eng qimmati qancha qimmatligini ko‘rsatadi.
-      </p>
+      <PageHead
+        title="Narxlar"
+        lead="Oxirgi 30 kundagi o‘rtacha (mediana) narx, 1 kg, 1 l yoki 1 dona uchun. Eng arzon do‘kon yashil, “Farq” eng qimmati qancha qimmatligini ko‘rsatadi."
+      />
       {!supabase ? (
         <p className="note">Supabase ulanmagan: NEXT_PUBLIC_SUPABASE_URL va NEXT_PUBLIC_SUPABASE_ANON_KEY ni kiriting.</p>
       ) : error ? (

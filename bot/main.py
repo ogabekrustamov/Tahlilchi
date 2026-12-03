@@ -10,7 +10,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramNetworkError, TelegramNotFound, TelegramUnauthorizedError
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, MenuButtonCommands, MenuButtonWebApp, WebAppInfo
 
 from bot.i18n import LANGUAGES, t
 
@@ -61,6 +61,7 @@ async def main() -> None:
         # Keep updates sent while the bot was restarting (e.g. during a Railway redeploy).
         await bot.delete_webhook(drop_pending_updates=False)
         await set_commands(bot)
+        await set_menu_button(bot)
         await dp.start_polling(bot)
     finally:
         await bot.session.close()
@@ -77,6 +78,20 @@ async def set_commands(bot: Bot) -> None:
             await bot.set_my_commands(commands, language_code=None if lang == "uz" else lang)
     except Exception:
         logging.warning("could not set the bot command menu", exc_info=True)
+
+
+async def set_menu_button(bot: Bot) -> None:
+    """The button next to the message field opens the dashboard as a Telegram Mini App (https only)."""
+    base = get_settings().dashboard_url.rstrip("/")
+    try:
+        if base.startswith("https://"):
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(text="Tahlilchi", web_app=WebAppInfo(url=base))
+            )
+        else:
+            await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+    except Exception:
+        logging.warning("could not set the menu button", exc_info=True)
 
 
 if __name__ == "__main__":

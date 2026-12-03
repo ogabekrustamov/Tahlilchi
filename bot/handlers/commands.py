@@ -11,7 +11,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.card import _qty, money
@@ -179,5 +179,10 @@ async def cmd_dashboard(message: Message) -> None:
         await message.answer(t(lang, "error"))
         return
     kb = InlineKeyboardBuilder()
-    kb.button(text=t(lang, "dashboard_open"), url=f"{base}/me?t={token}")
+    link = f"{base}/me?t={token}"
+    if link.startswith("https://"):
+        # Opens inside Telegram as a Mini App (Telegram allows only https here).
+        kb.button(text=t(lang, "dashboard_open"), web_app=WebAppInfo(url=link))
+    else:  # local http://localhost while developing: a normal link
+        kb.button(text=t(lang, "dashboard_open"), url=link)
     await message.answer(t(lang, "dashboard_link"), reply_markup=kb.as_markup())
