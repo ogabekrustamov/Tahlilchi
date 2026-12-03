@@ -17,6 +17,7 @@ from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
 from core.fiscal import check_fiscal, fiscal_flags, status_for, user_fiscal_answer
+from core.fiscal_compare import PortalReceipt, compare
 from core.models import (
     CheaperOption, FiscalResult, FiscalStatus, Flag, FlagType, Receipt, ReceiptResult, ResultStatus,
 )
@@ -224,4 +225,25 @@ def apply_portal_total(result: ReceiptResult, portal_total: int) -> ReceiptResul
     fiscal = result.fiscal.model_copy(update={
         "status": status_for(result.receipt.total, portal_total), "fiscal_total": portal_total})
     flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + fiscal_flags(result.receipt, fiscal)
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_portal_check(result: ReceiptResult, portal: PortalReceipt) -> ReceiptResult:
+    """Full comparison with the soliq.uz receipt: verified, or mismatch listing every difference."""
+    assert result.receipt is not None
+    receipt = result.receipt
+    differences = compare(receipt, portal)
+    fiscal = result.fiscal.model_copy(update={
+        "status": FiscalStatus.MISMATCH if differences else FiscalStatus.VERIFIED,
+        "fiscal_total": portal.total,
+    })
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL]
+    if differences:
+        flags.append(Flag(type=FlagType.FISCAL, detail={
+            "reason": "mismatch",
+            "receipt_total": receipt.total,
+            "fiscal_total": portal.total,
+            "diff": (receipt.total or 0) - (portal.total or 0),
+            "differences": differences,
+        }))
     return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})

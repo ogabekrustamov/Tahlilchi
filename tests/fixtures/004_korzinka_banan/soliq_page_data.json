@@ -1,0 +1,32 @@
+[
+  {
+    "data": {
+      "paymentId": "UZ2103172201880000000000130269",
+      "tin": 202099756,
+      "terminalId": "UZ210317220188",
+      "paymentNo": "130269",
+      "paymentDate": "02.12.2026 14:02:11",
+      "cashTotal": 0.0,
+      "cardTotal": 8857.0,
+      "vatTotal": 948.96,
+      "isRefund": 0,
+      "paymentDetails": [
+        {
+          "id": "UZ2103172201880000000000130269-0",
+          "name": "Banan Ekvador, kg",
+          "productName": "Banan, yangi yoki quritilgan",
+          "vatPercent": 12,
+          "price": 8857,
+          "vat": 948.96,
+          "amount": 0.424,
+          "discount": 0
+        }
+      ],
+      "receiptType": 0,
+      "extraInfo": {"companyName": "\"ANGLESEY FOOD\" MAS`ULIYATI CHEKLANGAN JAMIYAT XORIJIY KORXONA"}
+    },
+    "message": "Successfully",
+    "status": 200,
+    "success": true
+  }
+]

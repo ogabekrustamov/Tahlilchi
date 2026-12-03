@@ -21,7 +21,7 @@
   "card_flags": "⚠️ Warnings: {n}",
   "card_low_confidence": "Some values were hard to read: {fields}",
   "currency": "so'm",
-  "fiscal_verified": "✅ Fiscal receipt verified",
+  "fiscal_verified": "✅ Matches the official receipt on soliq.uz",
   "fiscal_mismatch": "❌ Fiscal data does not match",
   "fiscal_qr_unverified": "❔ Fiscal receipt: open it on soliq.uz and compare the total",
   "fiscal_no_qr": "⚠️ No fiscal QR code found",
@@ -107,5 +107,15 @@
   "btn_fiscal_ok": "✅ soliq.uz: total matches",
   "btn_fiscal_bad": "❌ soliq.uz: doesn't match",
   "flag_fiscal_user_mismatch": "You reported that the total on soliq.uz differs from the receipt total ({receipt_total}).",
-  "fiscal_answer_saved": "Saved"
+  "fiscal_answer_saved": "Saved",
+  "fd_title": "Differs from the official receipt on soliq.uz:",
+  "fd_total": "total: receipt {receipt}, soliq.uz {portal}",
+  "fd_vat": "VAT: receipt {receipt}, soliq.uz {portal}",
+  "fd_tax_id": "tax ID: receipt {receipt}, soliq.uz {portal}",
+  "fd_receipt_number": "receipt number: receipt {receipt}, soliq.uz {portal}",
+  "fd_datetime": "time: receipt {receipt}, soliq.uz {portal}",
+  "fd_item_qty": "{name}: quantity receipt {receipt}, soliq.uz {portal}",
+  "fd_item_total": "{name}: amount receipt {receipt}, soliq.uz {portal}",
+  "fd_item_missing": "{name} ({receipt}) is not on soliq.uz: not fiscalized",
+  "fd_item_extra": "extra on soliq.uz: {name} ({portal})"
 }
