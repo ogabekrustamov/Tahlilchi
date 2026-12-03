@@ -1,7 +1,7 @@
 """process_receipt: photo bytes -> ReceiptResult (no Telegram code here).
 
 Flow: preprocess -> dedup by hash -> QR decode -> extract -> validate ->
-(fiscal check, F6) -> normalize items -> price check -> store image + rows
+fiscal check (F6) -> normalize items -> price check -> store image + rows
 -> price observations.
 """
 
@@ -16,7 +16,10 @@ import anthropic
 from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
-from core.models import CheaperOption, FiscalResult, FiscalStatus, Flag, Receipt, ReceiptResult, ResultStatus
+from core.fiscal import check_fiscal, fiscal_flags, status_for
+from core.models import (
+    CheaperOption, FiscalResult, FiscalStatus, Flag, FlagType, Receipt, ReceiptResult, ResultStatus,
+)
 from core.normalize import normalize_items
 from core.preprocess import InvalidImageError, prepare_image
 from core.prices import WINDOW, cheaper_option, overcharge_flag, unit_price_for
@@ -127,7 +130,11 @@ async def process_receipt(
 
     flags: list[Flag] = validate(receipt)
     purchased_at = parse_purchased_at(receipt.datetime)
-    fiscal = fiscal_link(qr_raw, receipt, purchased_at)
+    # Fiscal check (F6): use the QR if it is a tax-portal link, otherwise a link
+    # rebuilt from the printed fiscal fields (FM, receipt no., time, fiscal sign).
+    fiscal_qr = fiscal_link(qr_raw, receipt, purchased_at).url or qr_raw
+    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt)
+    flags += fiscal_flag_list
 
     result = ReceiptResult(
         status=ResultStatus.OK,
@@ -183,3 +190,21 @@ async def _record_observations(
         rows.append({"product_id": pid, "store_id": result.store_id, "unit_price": price,
                      "observed_at": observed_at, "source": "user", "receipt_item_id": iid})
     await repo.add_price_observations(rows)
+
+
+def apply_total_edit(result: ReceiptResult, new_total: int) -> ReceiptResult:
+    """Edit total (F8): set the user's total, re-run validation and the fiscal comparison.
+
+    Overcharge flags don't depend on the total and are kept as they were.
+    """
+    assert result.receipt is not None
+    fields = [f for f in result.receipt.low_confidence_fields if f != "total"]
+    receipt = result.receipt.model_copy(update={"total": new_total, "low_confidence_fields": fields})
+
+    fiscal = result.fiscal
+    if fiscal.fiscal_total is not None:
+        fiscal = fiscal.model_copy(update={"status": status_for(new_total, fiscal.fiscal_total)})
+
+    kept = [f for f in result.flags if f.type is FlagType.OVERCHARGE]
+    flags = validate(receipt) + fiscal_flags(receipt, fiscal) + kept
+    return result.model_copy(update={"receipt": receipt, "fiscal": fiscal, "flags": flags, "cached": False})
