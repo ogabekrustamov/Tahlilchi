@@ -23,7 +23,7 @@
   "currency": "so'm",
   "fiscal_verified": "✅ Fiscal receipt verified",
   "fiscal_mismatch": "❌ Fiscal data does not match",
-  "fiscal_qr_unverified": "❔ QR code found, not verified",
+  "fiscal_qr_unverified": "❔ Fiscal receipt: open it on soliq.uz and compare the total",
   "fiscal_no_qr": "⚠️ No fiscal QR code found",
   "btn_confirm": "✅ Confirm",
   "btn_delete": "🗑 Delete",
@@ -103,5 +103,9 @@
   "delete_done": "🗑 All your data was deleted. Send /start to begin again.",
   "dashboard_link": "Your receipts page. The link works for 24 hours; don't share it.",
   "dashboard_open": "🌐 Open my receipts",
-  "dashboard_not_configured": "The web dashboard is not available yet."
+  "dashboard_not_configured": "The web dashboard is not available yet.",
+  "btn_fiscal_ok": "✅ soliq.uz: total matches",
+  "btn_fiscal_bad": "❌ soliq.uz: doesn't match",
+  "flag_fiscal_user_mismatch": "You reported that the total on soliq.uz differs from the receipt total ({receipt_total}).",
+  "fiscal_answer_saved": "Saved"
 }

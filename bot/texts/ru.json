@@ -23,7 +23,7 @@
   "currency": "сум",
   "fiscal_verified": "✅ Фискальный чек подтверждён",
   "fiscal_mismatch": "❌ Фискальные данные не совпадают",
-  "fiscal_qr_unverified": "❔ QR-код есть, не проверен",
+  "fiscal_qr_unverified": "❔ Фискальный чек: откройте soliq.uz и сравните итог",
   "fiscal_no_qr": "⚠️ Фискальный QR-код не найден",
   "btn_confirm": "✅ Подтвердить",
   "btn_delete": "🗑 Удалить",
@@ -103,5 +103,9 @@
   "delete_done": "🗑 Все ваши данные удалены. Отправьте /start, чтобы начать заново.",
   "dashboard_link": "Страница ваших чеков. Ссылка действует 24 часа, никому её не передавайте.",
   "dashboard_open": "🌐 Открыть мои чеки",
-  "dashboard_not_configured": "Веб-страница пока недоступна."
+  "dashboard_not_configured": "Веб-страница пока недоступна.",
+  "btn_fiscal_ok": "✅ soliq.uz: сумма совпадает",
+  "btn_fiscal_bad": "❌ soliq.uz: не совпадает",
+  "flag_fiscal_user_mismatch": "Вы сообщили, что сумма на soliq.uz отличается от суммы в чеке ({receipt_total}).",
+  "fiscal_answer_saved": "Сохранено"
 }

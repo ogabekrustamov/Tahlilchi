@@ -144,7 +144,7 @@ https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s
 
 - The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt (FM / TI, Chek raqami / # / RS, date, FB / FS / Fiskal belgi). When the QR can't be read, `core/qr.py: build_soliq_url` rebuilds the same link from those printed fields, which the model extracts.
 - QR decoding works on 8 of 15 photos. Failures are curled or shadowed paper and one torn QR. With the rebuilt link, 13 of 15 have a portal URL.
-- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. Still to check (B6): whether the `ofd.soliq.uz/check` page returns the total in plain HTML or needs JavaScript. `core/fiscal.py` assumes plain HTML with a label like "Jami to'lov" / "Итого" and falls back to `qr_unverified` with an "Open on soliq.uz" button.
+- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. **B6 result (03.12.2026):** `ofd.soliq.uz/check` is a JavaScript app. The HTML is an empty shell, and the receipt comes from `POST new-ofd.soliq.uz/api/payment` with an HMAC signature (`X-Signature`) made by the site's own frontend. We don't imitate that signature: it is their access control, and the spec rules out automated requests to the portal. So the bot builds the link, the user opens it with "Open on soliq.uz" and taps "total matches" (→ `verified`) or "doesn't match" (→ `mismatch` + fiscal flag). `FISCAL_FETCH=true` re-enables the HTML fetcher in `core/fiscal.py` in case an official API appears.
 
 How to check one receipt quickly:
 
@@ -153,7 +153,7 @@ python -c "from core.qr import decode_qr; print(decode_qr(open('receipt.jpg','rb
 python -c "import asyncio,sys; from core.fiscal import portal_url, fetch_portal_total; q=sys.argv[1]; print(asyncio.run(fetch_portal_total(q, portal_url(q))))" "<qr string>"
 ```
 
-Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `verified` (totals within 1 so'm), `mismatch` (adds a `fiscal` flag with both totals), `qr_unverified` (unreachable, JavaScript page or not parsed). Each QR is fetched once per process, at most 1 request per second, timeout 5 s.
+Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `qr_unverified` (link built, waiting for the user to compare), `verified` (user confirmed the totals match, or the fetcher found them within 1 so'm), `mismatch` (adds a `fiscal` flag). With `FISCAL_FETCH=true` each QR is fetched at most once per process, at most 1 request per second, timeout 5 s.
 
 ## Dashboard data contract (for `web/`)
 

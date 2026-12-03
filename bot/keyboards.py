@@ -7,7 +7,7 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.i18n import t
-from core.models import FlagType, ReceiptResult
+from core.models import FiscalStatus, FlagType, ReceiptResult
 
 LANGUAGE_LABELS = {"uz": "🇺🇿 O'zbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}
 
@@ -17,7 +17,7 @@ class LanguageCb(CallbackData, prefix="lang"):
 
 
 class ReceiptCb(CallbackData, prefix="rc"):
-    action: str  # confirm | edit | complaint | delete | add | unlink
+    action: str  # confirm | edit | complaint | delete | add | unlink | fiscal_ok | fiscal_bad
     receipt_id: int
 
 
@@ -69,6 +69,11 @@ def receipt_keyboard(result: ReceiptResult, lang: str) -> InlineKeyboardMarkup |
     if result.fiscal.url:
         kb.button(text=t(lang, "btn_soliq"), url=result.fiscal.url)
         sizes.append(1)
+        if result.fiscal.status is FiscalStatus.QR_UNVERIFIED:
+            # soliq.uz can't be read by a bot; the user compares the totals (F6).
+            kb.button(text=t(lang, "btn_fiscal_ok"), callback_data=ReceiptCb(action="fiscal_ok", receipt_id=rid))
+            kb.button(text=t(lang, "btn_fiscal_bad"), callback_data=ReceiptCb(action="fiscal_bad", receipt_id=rid))
+            sizes.append(2)
     kb.button(text=t(lang, "btn_add_receipt"), callback_data=ReceiptCb(action="add", receipt_id=rid))
     sizes.append(1)
     kb.adjust(*sizes)

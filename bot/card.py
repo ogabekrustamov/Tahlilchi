@@ -112,6 +112,8 @@ def describe_flag(flag: Flag, lang: str) -> str | None:
             return t(lang, "flag_vat", vat=m("vat"), expected=m("expected"))
         if flag.type is FlagType.FISCAL and d.get("reason") == "no_qr":
             return t(lang, "flag_fiscal_no_qr")
+        if flag.type is FlagType.FISCAL and d.get("reason") == "mismatch" and d.get("user_reported"):
+            return t(lang, "flag_fiscal_user_mismatch", receipt_total=m("receipt_total"))
         if flag.type is FlagType.FISCAL and d.get("reason") == "mismatch":
             return t(lang, "flag_fiscal_mismatch", fiscal_total=m("fiscal_total"), receipt_total=m("receipt_total"))
         if flag.type is FlagType.OVERCHARGE:
