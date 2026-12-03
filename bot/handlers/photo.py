@@ -24,6 +24,7 @@ from bot.linking import albums, pending_links
 from bot.menu import main_menu
 from core.config import get_settings
 from core.db import DatabaseError, get_repository
+from core.fiscal import portal_expired
 from core.fiscal_browser import check_portal
 from core.models import FiscalStatus, ReceiptResult, ResultStatus
 from core.pipeline import apply_portal_check, apply_portal_total, process_receipt
@@ -83,6 +84,10 @@ def schedule_fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id:
     """After the card is sent, read the total from the soliq.uz page and update the card (F6)."""
     mode = get_settings().fiscal_check
     # A re-sent photo (cached) that is still unverified is checked too.
+    if portal_expired(result.purchased_at):
+        log.info("soliq.uz check skipped: purchase %s is older than 48 h, the portal no longer shows it",
+                 result.purchased_at)
+        return
     if mode != "browser" or result.receipt_id is None \
             or result.fiscal.status is not FiscalStatus.QR_UNVERIFIED or not result.fiscal.url:
         log.info("soliq.uz check skipped: mode=%s saved=%s cached=%s status=%s url=%s qr=%s",

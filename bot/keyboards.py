@@ -7,6 +7,7 @@ from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.i18n import t
+from core.fiscal import portal_expired
 from core.models import FiscalStatus, FlagType, ReceiptResult
 
 LANGUAGE_LABELS = {"uz": "🇺🇿 O'zbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}
@@ -66,7 +67,7 @@ def receipt_keyboard(result: ReceiptResult, lang: str) -> InlineKeyboardMarkup |
     else:
         kb.button(text=t(lang, "btn_delete"), callback_data=ReceiptCb(action="delete", receipt_id=rid))
         sizes.append(1)
-    if result.fiscal.url:
+    if result.fiscal.url and not portal_expired(result.purchased_at):   # soliq.uz keeps receipts 48 h
         kb.button(text=t(lang, "btn_soliq"), url=result.fiscal.url)
         sizes.append(1)
         if result.fiscal.status is FiscalStatus.QR_UNVERIFIED:

@@ -22,6 +22,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import httpx
@@ -215,6 +216,19 @@ def status_for(receipt_total: int | None, fiscal_total: int | None) -> FiscalSta
     if abs(fiscal_total - receipt_total) <= MONEY_TOLERANCE:
         return FiscalStatus.VERIFIED
     return FiscalStatus.MISMATCH
+
+
+# ofd.soliq.uz shows a receipt only for about 48 hours after the purchase (checked 03.12.2026).
+PORTAL_RETENTION = timedelta(hours=48)
+
+
+def portal_expired(purchased_at: datetime | None, now: datetime | None = None) -> bool:
+    """True when the purchase time printed on the receipt is older than the portal keeps receipts."""
+    if purchased_at is None:
+        return False
+    if purchased_at.tzinfo is None:
+        purchased_at = purchased_at.replace(tzinfo=timezone(timedelta(hours=5)))
+    return (now or datetime.now(timezone.utc)) - purchased_at > PORTAL_RETENTION
 
 
 def user_fiscal_answer(receipt: Receipt, fiscal: FiscalResult, matches: bool) -> tuple[FiscalResult, list[Flag]]:
