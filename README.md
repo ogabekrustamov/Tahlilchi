@@ -46,12 +46,12 @@ Status of each step:
 | AI extraction | F4 | ✅ M1 |
 | Math / VAT validation | F5 | ✅ core |
 | Fiscal check | F6 | ✅ `core/fiscal.py` (parser to confirm on real receipts, see below) |
-| Normalization, overcharge | F7 | ✅ core (needs seed data) |
+| Normalization, overcharge | F7 | ✅ core, works on seed prices |
 | Reply card and buttons | F8 | ✅ Confirm, Edit total, Complaint, Delete, soliq.uz link, cheaper stores |
 | Complaint draft | F9 | ✅ core + Complaint button (contacts to confirm, C9) |
 | `/stats`, `/narx`, `/delete`, `/help`, `/dashboard` | F10 | ✅ |
 | Dashboard | F11 | M2 to M4 |
-| Seed data | F12 | M3 |
+| Seed data | F12 | ✅ 103 prices, 20 products, 6 chains (narxtahlil.uz, 25.11.2026) |
 | Multi-receipt cross-check | F13 | ✅ core + bot: album, Add another receipt, auto-suggest Yes/No, Unlink, cross-check card |
 
 ## Repo layout
@@ -81,7 +81,7 @@ python -m bot.main
 Without `SUPABASE_URL` the bot keeps everything in memory, which is enough to try it locally. To use Supabase:
 
 1. Create a Supabase project, open the SQL editor and run all of `db/schema.sql`. It creates the tables, row-level security, the dashboard views and RPC, and the **private** storage bucket `receipts`. The file is safe to run again after changes.
-2. Optionally run `db/seed.sql` for seed prices.
+2. Run `db/seed.sql` for seed prices (103 public prices across Baraka, Havas, Korzinka, Magnit, Makro, Olma). Edit prices in `core/seed_data.py` and regenerate with `python -m db.make_seed`. Without Supabase, the in-memory store loads the same seed on start, so the overcharge flag and `/narx` work locally.
 3. Put `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in `.env` (the service key is for the backend only; never put it in `web/`).
 
 Each team member should use their own test bot token, since two processes can't long-poll the same bot.
@@ -159,7 +159,7 @@ The dashboard uses the anon key and can read only these:
 
 | Object | Used by | Columns |
 | --- | --- | --- |
-| `v_prices_by_store` | Page 1 "Prices" | product, unit, unit_size, category, store_name, median_unit_price, observations, last_seen (30 days) |
+| `v_prices_by_store` | Page 1 "Prices" | product_id, canonical_name, unit, unit_size, category, store_id, store_name, median_unit_price, observations, last_seen (30 days) |
 | `v_flags_by_store` | Page 2 "Flags" chart | store_name, type, flag_count (includes `cross_check`) |
 | `v_recent_flags` | Page 2 recent list | created_at, type, check_name, store_name (last 50, no user data) |
 | `dashboard_my_receipts(p_token)` RPC | Page 3 "My receipts" | `{receipts: [...with purchase_id, cross_check_status, flags], purchase_flags: [...], monthly: [{month, category, amount}]}`; `null` for a bad or expired token |

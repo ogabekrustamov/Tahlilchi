@@ -160,6 +160,26 @@ class MemoryRepository:
         self.purchase_flag_rows: dict[int, list[dict[str, Any]]] = {}
         self.dashboard_tokens: dict[str, dict[str, Any]] = {}
 
+    def load_seed(self) -> None:
+        """Add the seed prices (core/seed_data.py), like db/seed.sql does in Supabase."""
+        from core import seed_data
+
+        store_ids = {}
+        for name in seed_data.STORES:
+            sid = next(self._ids)
+            self.stores[sid] = {"id": sid, "name": name, "name_latin": name, "tax_id": None}
+            store_ids[name] = sid
+        for name, unit, store, price in seed_data.observations():
+            key = (name, unit, 1)
+            if key not in self.products:
+                pid = next(self._ids)
+                self.products[key] = pid
+                self.product_rows[pid] = {"id": pid, "canonical_name": name, "unit": unit,
+                                          "unit_size": 1, "category": "food"}
+            self.observations.append({"product_id": self.products[key], "store_id": store_ids[store],
+                                      "unit_price": price, "observed_at": seed_data.OBSERVED_AT,
+                                      "source": "seed", "receipt_item_id": None})
+
     # users
     async def get_user(self, telegram_id: int) -> dict[str, Any] | None:
         return self.users.get(telegram_id)
@@ -743,6 +763,8 @@ def get_repository(settings: Settings | None = None) -> Repository:
             _repo = SupabaseRepository(settings)
             log.info("using Supabase repository")
         else:
-            _repo = MemoryRepository()
-            log.warning("SUPABASE_URL not set: using in-memory repository (data is lost on restart)")
+            memory = MemoryRepository()
+            memory.load_seed()
+            _repo = memory
+            log.warning("SUPABASE_URL not set: using in-memory repository with seed prices (data is lost on restart)")
     return _repo
