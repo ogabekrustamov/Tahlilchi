@@ -16,6 +16,7 @@ import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from core.config import Settings, get_settings
+from core.seed_data import SEED_PRODUCTS
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ Category = Literal["food", "pharmacy", "household", "transport", "other"]
 MAX_TOKENS = 4000
 REQUEST_TIMEOUT_S = 30.0
 
-SYSTEM_PROMPT = """\
+SYSTEM_PROMPT_TEMPLATE = """\
 You map item names from shop receipts in Uzbekistan to canonical products so prices can be compared across stores.
 
 For each input item return:
@@ -34,7 +35,10 @@ For each input item return:
 - unit_size: the pack size in that unit (1 for "1 l", 0.9 for "900 ml", 0.5 for "500 g", 10 for "10 dona" eggs). Use 1 for goods sold loose by weight (price is per kg) and when no size is printed.
 - category: food | pharmacy | household | transport | other.
 Return exactly one entry per input index. Never invent sizes that are not printed; use 1.
+
+These canonical names already have prices in the database. When an item is one of these products, use the name exactly as written (with unit kg or l and unit_size 1 for loose goods): {seed_names}.
 """
+SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.replace("{seed_names}", ", ".join(f'"{n}"' for n in SEED_PRODUCTS))
 
 
 class ProductSpec(BaseModel):
