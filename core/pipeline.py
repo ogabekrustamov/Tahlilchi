@@ -80,7 +80,7 @@ async def check_prices(
 def fiscal_link(qr_raw: str | None, receipt: Receipt, purchased_at: datetime | None) -> FiscalResult:
     """Tax-portal link from the QR, or rebuilt from printed fiscal fields.
 
-    F6 (fiscal.py, Person B) fetches this URL and sets verified / mismatch.
+    F6 (fiscal.py, Samoyiddin Jo'rayev) fetches this URL and sets verified / mismatch.
     """
     if qr_raw and FISCAL_MARKER in qr_raw:
         return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=qr_raw)

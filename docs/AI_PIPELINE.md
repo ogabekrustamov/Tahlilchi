@@ -1,4 +1,4 @@
-# Tahlilchi AI pipeline (Person A)
+# Tahlilchi AI pipeline (A: Rakhmatulla Xo'jayev)
 
 How a receipt photo becomes a checked result, which AI models and services are used where, and why. Code lives in `core/` and has no Telegram code, so it is unit-tested on its own and can be reused by the dashboard.
 
@@ -24,7 +24,7 @@ Entry point: `core/pipeline.py: process_receipt(image_bytes, telegram_id) -> Rec
 | --- | --- | --- | --- |
 | 1 | `core/preprocess.py` | Fixes phone rotation from EXIF, shrinks to max 1,500 px, re-saves as JPEG quality 85, computes SHA-256 of the original bytes | Pillow |
 | 2 | `core/db.py` | If this user already sent the identical photo, returns the stored result: no second API call | Supabase / in-memory |
-| 3 | `core/qr.py` | Reads the fiscal QR from the original photo at several sizes: pyzbar, then pyzbar on a contrast-boosted black/white copy, then OpenCV. Prefers the `soliq.uz` QR over store promo QRs. If no QR can be read, rebuilds the tax-portal link from the printed FM number, receipt number, date and fiscal sign | pyzbar (zbar), OpenCV, NumPy |
+| 3 | `core/qr.py` | Reads the fiscal QR from the original photo: zxing-cpp and pyzbar on the whole photo; then it locates a QR that couldn't be read, crops it, corrects perspective, divides out shadows and applies adaptive thresholding, and decodes the crop; then the older multi-scale passes. Stops within 6 s. Prefers the `soliq.uz` QR over store promo QRs. If no QR can be read, the pipeline rebuilds the tax-portal link from the printed FM number, receipt number, date and fiscal sign | zxing-cpp, pyzbar (zbar), OpenCV, NumPy |
 | 4 | `core/extract.py` | One vision call: image + QR text → structured receipt | Claude API, `claude-sonnet-5-5` |
 | 5 | `core/validate.py` | Rule checks that produce flags; never changes numbers | Pure Python |
 | 6 | `core/normalize.py` | All item names of a receipt in one call → generic product (`sut`, `non`, ...) with unit and pack size | Claude API, `claude-haiku-5-5` |
@@ -60,7 +60,7 @@ Model names come from `.env` (`EXTRACT_MODEL`, `NORMALIZE_MODEL`), so they can b
 
 **Reliability.** Every call has a timeout and is retried once by the SDK. Errors (network, rate limit, server error, invalid output, refusal, output cut off) come back as typed outcomes; the bot turns each into a friendly message. Token counts and latency are logged for every call.
 
-**Cost per receipt** (rough, before measuring): one Sonnet vision call (about 1,500 to 3,000 input tokens for the image, a few hundred output) plus one Haiku call. That is well under 1 US cent per receipt. `tests/eval_accuracy.py` prints the real number.
+**Cost per receipt** (measured 03.12.2026 on 15 real photos): **$0.013** for the Sonnet vision call (median 3.0 s), plus one Haiku call for product names, a small fraction of a cent. At 100,000 receipts a month that is about $1,300. `python -m tests.eval_accuracy --compare` measures Haiku 5.5 against Sonnet 5.5 on the same photos.
 
 ## 3. Database and storage
 
@@ -120,10 +120,10 @@ The code first builds a small fact sheet: store, tax ID, date, total, fiscal sta
 | `anthropic` | Claude API (extraction, normalization, complaints) |
 | `pydantic`, `pydantic-settings` | Data models, schema for structured outputs, settings from `.env` |
 | `Pillow` | Image rotation, resizing, JPEG |
-| `pyzbar` (+ zbar system library), `opencv-python-headless`, `numpy` | QR decoding |
+| `zxing-cpp`, `pyzbar` (+ zbar system library), `opencv-python-headless`, `numpy` | QR decoding (zxing-cpp is a pip wheel; zbar is optional) |
 | `rapidfuzz` | Fuzzy name matching in the cross-check |
 | `supabase` | Database and storage client |
-| `aiogram` 3 | Telegram bot (Person B's side) |
+| `aiogram` 3 | Telegram bot (B: Samoyiddin Jo'rayev) |
 | `pytest`, `pytest-asyncio`, `qrcode` | Tests (QR test images are generated) |
 
 ## 6. Running it for real
@@ -150,12 +150,16 @@ python -m bot.main                  # run the bot
 ## 7. What is tested and what is not yet
 
 - **Unit tests** (`pytest`) cover every rule above with passing and failing cases, using fake Claude clients, so they run without keys or network.
-- **Real receipts:** 15 labeled photos of 11 receipts in `tests/fixtures/`. QR decoding works on 8 of 15 photos; with the rebuilt link, 13 of 15 have a tax-portal URL. Validation raises no false flags on any of them.
-- **Not yet measured:** extraction accuracy (needs an API key: `python -m tests.eval_accuracy`), and the soliq.uz page check (Person B).
+- **Real receipts:** 15 labeled photos of 11 receipts in `tests/fixtures/`. QR decoding works on 10 of 15 photos (8 before zxing-cpp and the crop pass); with the rebuilt link, 13 of 15 have a tax-portal URL. Validation raises no false flags on any of them.
+- **Extraction accuracy** (`python -m tests.eval_accuracy`, real API): 100% correct totals, 93% correct dates, 100% correct item counts, $0.013 per receipt. The script also scores each line item and compares models (`--compare`).
+- **Overcharge flags** (`python -m tests.eval_overcharge`, offline): 180 of 180 planted cases correct; 4 of 91 real chain shelf prices flagged.
+- **Not yet measured:** the Haiku vs Sonnet comparison (needs an API key), and the soliq.uz page check on many live receipts (B: Samoyiddin Jo'rayev).
 
 ## 8. Questions judges may ask
 
 - **Why an LLM instead of classic OCR?** Receipts mix three scripts and many layouts. One vision call reads and structures them directly; classic OCR would still need a parser per layout. We keep the model honest with a strict schema, "never invent" rules, and code-side math and VAT checks.
 - **What if the model misreads a number?** Validation flags it (sums, VAT), unreadable fields are marked low confidence, and the user can confirm or edit the total. We never silently change numbers.
 - **Privacy?** Photos are in a private bucket; only the photo goes to the Claude API; the complaint call gets no image and no user data; the public dashboard shows only aggregates; `/delete` removes everything.
-- **Cost?** Under 1 US cent per receipt with Sonnet at low effort plus one Haiku call; exact number from the eval script.
+- **Cost?** $0.013 per receipt measured (Sonnet 5.5, low effort), about $1,300 a month at 100,000 receipts.
+
+More questions and longer answers: [JUDGE_QA.md](JUDGE_QA.md).
