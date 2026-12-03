@@ -4,7 +4,7 @@ import Nav from "@/components/Nav";
 import { describeFlag } from "@/lib/flags";
 import { FISCAL_LABELS, FLAG_LABELS, dateTime, money } from "@/lib/format";
 import { portalExpired, soliqUrl } from "@/lib/soliq";
-import { getSupabase, type MyItem } from "@/lib/supabase";
+import { getSupabase, supabaseUrl, type MyItem } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
@@ -39,8 +39,8 @@ const PAYMENT: Record<string, string> = { card: "karta", cash: "naqd", mixed: "a
 
 /** Short-lived link to the private photo. Needs SUPABASE_SERVICE_KEY on the server (never sent to the browser). */
 async function photoUrl(path: string | null): Promise<string | null> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_KEY;
+  const url = supabaseUrl();
+  const key = process.env.SUPABASE_SERVICE_KEY?.trim();
   if (!path || !url || !key) return null;
   const admin = createClient(url, key, { auth: { persistSession: false } });
   const { data } = await admin.storage.from(process.env.SUPABASE_BUCKET || "receipts").createSignedUrl(path, PHOTO_TTL_S);
