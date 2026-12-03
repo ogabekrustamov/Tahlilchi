@@ -7,7 +7,7 @@ from bot.keyboards import receipt_keyboard
 from core.config import Settings
 from core.fiscal import check_fiscal
 from core.models import FiscalResult, FiscalStatus, Flag, FlagType, ReceiptResult, ResultStatus
-from core.pipeline import apply_fiscal_answer, apply_total_edit
+from core.pipeline import apply_fiscal_answer, apply_portal_total, apply_total_edit
 from tests.test_extract import SAMPLE
 
 URL = "https://ofd.soliq.uz/check?t=UZ210317220188&r=130269&c=20261202140211&s=397022433342"
@@ -27,8 +27,19 @@ def _buttons(result: ReceiptResult) -> list[str]:
     return [b.callback_data or b.url for row in kb.inline_keyboard for b in row]
 
 
-def test_fetch_is_off_by_default():
-    assert Settings(_env_file=None).fiscal_fetch is False
+def test_browser_check_is_the_default(monkeypatch):
+    monkeypatch.delenv("FISCAL_CHECK", raising=False)
+    assert Settings(_env_file=None).fiscal_check == "browser"
+
+
+def test_portal_total_sets_verified_or_mismatch():
+    ok = apply_portal_total(_result(), SAMPLE.total)
+    assert ok.fiscal.status is FiscalStatus.VERIFIED and ok.fiscal.fiscal_total == SAMPLE.total
+    bad = apply_portal_total(_result(), SAMPLE.total - 2000)
+    assert bad.fiscal.status is FiscalStatus.MISMATCH
+    flag = next(f for f in bad.flags if f.type is FlagType.FISCAL)
+    assert flag.detail["fiscal_total"] == SAMPLE.total - 2000
+    assert "rc:fiscal_ok:7" not in _buttons(bad)
 
 
 async def test_no_fetch_builds_link_only():
