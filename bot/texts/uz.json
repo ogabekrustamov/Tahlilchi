@@ -30,7 +30,7 @@
   "confirmed": "✅ Tasdiqlandi",
   "deleted": "🗑 Chek o'chirildi.",
   "not_found": "Chek topilmadi.",
-  "help": "Tahlilchi do'kon cheklarini tekshiradi: summalar, QQS, fiskal QR va narxlar.\n\nChek rasmini yuboring. Bitta xaridning bir nechta chekini birga (albom qilib) yuborsangiz, ular solishtiriladi.\nRasmlar Claude API (Anthropic) orqali qayta ishlanadi.\n\n/stats: shu oydagi xarajatlar\n/narx sut: mahsulot eng arzon qayerda\n/dashboard: cheklaringiz veb sahifada\n/delete: barcha ma'lumotlaringizni o'chirish\n/start: tilni o'zgartirish\n/help: yordam",
+  "help": "Tahlilchi do'kon cheklarini tekshiradi: summalar, QQS, fiskal QR va narxlar.\n\nChekni xariddan keyin 48 soat ichida yuboring: soliq.uz undan keyin chekni ko'rsatmaydi.\n\nChek rasmini yuboring. Bitta xaridning bir nechta chekini birga (albom qilib) yuborsangiz, ular solishtiriladi.\nRasmlar Claude API (Anthropic) orqali qayta ishlanadi.\n\n/stats: shu oydagi xarajatlar\n/narx sut: mahsulot eng arzon qayerda\n/dashboard: cheklaringiz veb sahifada\n/delete: barcha ma'lumotlaringizni o'chirish\n/start: tilni o'zgartirish\n/help: yordam",
   "cmd_start": "Tilni o'zgartirish",
   "cmd_help": "Yordam",
   "cmd_stats": "Shu oydagi xarajatlar",
@@ -126,5 +126,6 @@
   "menu_delete": "🗑 Ma'lumotlarimni o'chirish",
   "menu_placeholder": "Chek rasmini yuboring yoki tugmani bosing",
   "narx_ask": "Qaysi mahsulot? Nomini yozing, masalan: sut, shakar, banan.",
-  "menu_ready": "Chek rasmini yuboring. Boshqa amallar pastdagi tugmalarda."
+  "menu_ready": "Chek rasmini yuboring. Boshqa amallar pastdagi tugmalarda.",
+  "fiscal_expired": "⌛ Fiskal chek: soliq.uz chekni xariddan keyin faqat 48 soat ko'rsatadi, bu chekni endi onlayn tekshirib bo'lmaydi."
 }

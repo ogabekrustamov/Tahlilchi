@@ -10,6 +10,7 @@ from html import escape
 
 from bot.i18n import t
 from core.crosscheck import CrossCheckStatus
+from core.fiscal import portal_expired
 from core.models import FiscalStatus, Flag, FlagType, ReceiptResult
 from core.purchases import PurchaseCheck
 
@@ -76,7 +77,10 @@ def render_card(result: ReceiptResult, lang: str) -> str:
         lines.append(f"{t(lang, 'card_vat')}: {money(receipt.vat, lang)}")
     if receipt.payment_method:
         lines.append(f"{t(lang, 'card_payment')}: {escape(receipt.payment_method)}")
-    lines.append(t(lang, _FISCAL_KEYS[result.fiscal.status]))
+    if result.fiscal.status is FiscalStatus.QR_UNVERIFIED and portal_expired(result.purchased_at):
+        lines.append(t(lang, "fiscal_expired"))
+    else:
+        lines.append(t(lang, _FISCAL_KEYS[result.fiscal.status]))
 
     if receipt.items:
         flagged = _flagged_item_indexes(result)

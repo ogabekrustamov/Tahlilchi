@@ -31,6 +31,19 @@ export type RecentFlag = {
   store_name: string;
 };
 
+export type PublicStats = {
+  receipts_checked: number;
+  receipts_with_problems: number;
+  fiscal_verified: number;
+  fiscal_mismatch: number;
+  fiscal_no_qr: number;
+  overcharges: number;
+  stores_with_prices: number;
+  products_with_prices: number;
+};
+
+export type MyItem = { name: string; qty: number | null; unit_price: number | null; line_total: number | null };
+
 export type MyReceipt = {
   id: number;
   purchase_id: number | null;
@@ -41,6 +54,9 @@ export type MyReceipt = {
   purchased_at: string;
   total: number | null;
   fiscal_status: string | null;
+  fiscal_total?: number | null;
+  vat?: number | null;
+  items?: MyItem[];
   flags: { type: string; detail: Record<string, unknown> }[];
 };
 

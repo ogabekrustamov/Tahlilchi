@@ -53,11 +53,15 @@ export default function PriceTable({ rows }: { rows: PriceRow[] }) {
               <tr>
                 <th>Mahsulot</th>
                 {stores.map((s) => <th key={s.id}>{s.name}</th>)}
+                <th title="Eng qimmat do‘kon eng arzonidan qancha qimmat">Farq</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((p) => {
-                const min = Math.min(...[...p.prices.values()].map((r) => r.median_unit_price));
+                const all = [...p.prices.values()].map((r) => r.median_unit_price);
+                const min = Math.min(...all);
+                const max = Math.max(...all);
+                const spread = p.prices.size > 1 && min > 0 ? Math.round(((max - min) / min) * 100) : null;
                 return (
                   <tr key={p.id}>
                     <td>{p.name}<span className="sub">{unitLabel(p.unit, p.size)}</span></td>
@@ -75,6 +79,7 @@ export default function PriceTable({ rows }: { rows: PriceRow[] }) {
                         </td>
                       );
                     })}
+                    <td className="spread">{spread === null ? "—" : `${spread}%`}</td>
                   </tr>
                 );
               })}

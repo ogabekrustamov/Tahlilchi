@@ -30,7 +30,7 @@
   "confirmed": "✅ Confirmed",
   "deleted": "🗑 Receipt deleted.",
   "not_found": "Receipt not found.",
-  "help": "Tahlilchi checks shop receipts: sums, VAT, the fiscal QR code and prices.\n\nSend a receipt photo. Send several receipts of one purchase together (as an album) to compare them.\nImages are processed by the Claude API (Anthropic).\n\n/stats: this month's spending\n/narx sut: cheapest stores for a product\n/dashboard: your receipts on the web\n/delete: delete all your data\n/start: change language\n/help: help",
+  "help": "Tahlilchi checks shop receipts: sums, VAT, the fiscal QR code and prices.\n\nSend a receipt within 48 hours of the purchase: after that soliq.uz no longer shows it.\n\nSend a receipt photo. Send several receipts of one purchase together (as an album) to compare them.\nImages are processed by the Claude API (Anthropic).\n\n/stats: this month's spending\n/narx sut: cheapest stores for a product\n/dashboard: your receipts on the web\n/delete: delete all your data\n/start: change language\n/help: help",
   "cmd_start": "Change language",
   "cmd_help": "Help",
   "cmd_stats": "This month's spending",
@@ -126,5 +126,6 @@
   "menu_delete": "🗑 Delete my data",
   "menu_placeholder": "Send a receipt photo or tap a button",
   "narx_ask": "Which product? Type its name, for example: milk, sugar, banana.",
-  "menu_ready": "Send a receipt photo. Everything else is on the buttons below."
+  "menu_ready": "Send a receipt photo. Everything else is on the buttons below.",
+  "fiscal_expired": "⌛ Fiscal receipt: soliq.uz shows a receipt only for 48 hours after the purchase, so this one can no longer be checked online."
 }
