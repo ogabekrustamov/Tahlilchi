@@ -1,25 +1,38 @@
-"""F2 + F8: receive a receipt photo, process it, reply with the card."""
+"""F2 + F8 + F13: receive receipt photos, process them, reply with cards.
+
+- A single photo gets a card. If the user pressed "Add another receipt" in the
+  last 10 minutes, it joins that purchase; otherwise the bot may ask whether it
+  is the same purchase as a recent receipt (never links silently).
+- Photos sent as one album (media group) form one purchase automatically.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import io
+from html import escape
 import logging
 
 from aiogram import Bot, F, Router
 from aiogram.types import Message
 
-from bot.card import render_card
-from bot.handlers.common import user_language
+from bot.card import money, render_card
+from bot.handlers.common import db_user_id, send_crosscheck, user_language
 from bot.i18n import t
-from bot.keyboards import receipt_keyboard
-from core.models import ResultStatus
+from bot.keyboards import link_keyboard, receipt_keyboard
+from bot.linking import albums, pending_links
+from core.db import DatabaseError, get_repository
+from core.models import ReceiptResult, ResultStatus
 from core.pipeline import process_receipt
+from core.purchases import link_receipts, suggest_link
 
 log = logging.getLogger(__name__)
 router = Router(name="photo")
 
 IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/heic", "image/heif"}
 MAX_FILE_BYTES = 20 * 1024 * 1024  # Bot API download limit
+DOWNLOAD_TIMEOUT_S = 30
+PROCESS_TIMEOUT_S = 120  # whole pipeline; each external call has its own shorter timeout
 
 _STATUS_TEXT = {
     ResultStatus.NOT_RECEIPT: "not_receipt",
@@ -29,31 +42,104 @@ _STATUS_TEXT = {
 
 async def _download(bot: Bot, file_id: str) -> bytes:
     buf = io.BytesIO()
-    await bot.download(file_id, destination=buf, timeout=30)
+    await bot.download(file_id, destination=buf, timeout=DOWNLOAD_TIMEOUT_S)
     return buf.getvalue()
 
 
-async def _handle_image(message: Message, bot: Bot, file_id: str) -> None:
-    lang = await user_language(message.from_user.id)
+async def _process_one(message: Message, bot: Bot, file_id: str, lang: str) -> ReceiptResult | None:
+    """Process one photo and show its card. Returns the result if it was saved."""
     status_msg = await message.answer(t(lang, "processing"))
-
     try:
         image_bytes = await _download(bot, file_id)
-        result = await process_receipt(image_bytes, message.from_user.id)
+        result = await asyncio.wait_for(process_receipt(image_bytes, message.from_user.id), PROCESS_TIMEOUT_S)
+    except TimeoutError:
+        log.warning("receipt processing timed out")
+        await status_msg.edit_text(t(lang, "timeout"))
+        return None
     except Exception:  # never leave the user staring at "processing"
         log.exception("receipt processing failed")
         await status_msg.edit_text(t(lang, "error"))
-        return
+        return None
 
     if result.status is ResultStatus.OK:
-        markup = receipt_keyboard(result.receipt_id, lang) if result.receipt_id else None
-        await status_msg.edit_text(render_card(result, lang), reply_markup=markup)
-        return
+        await status_msg.edit_text(render_card(result, lang), reply_markup=receipt_keyboard(result, lang))
+        return result if result.receipt_id is not None else None
 
     key = _STATUS_TEXT.get(result.status)
     if key is None:
         key = "invalid_image" if result.error == "invalid_image" else "error"
     await status_msg.edit_text(t(lang, key))
+    return None
+
+
+async def _after_single(message: Message, result: ReceiptResult, lang: str) -> None:
+    """Manual link ("Add another receipt") or auto-suggest, for one new receipt."""
+    telegram_id = message.from_user.id
+    pending = pending_links.pop(telegram_id)
+    try:
+        user_id = await db_user_id(telegram_id)
+        if user_id is None:
+            return
+        if pending is not None and pending != result.receipt_id:
+            check = await link_receipts(get_repository(), user_id, [pending, result.receipt_id], "manual")
+            if check:
+                await send_crosscheck(message, check, lang)
+            return
+        if result.cached or result.purchase_id is not None:
+            return
+        candidate = await suggest_link(get_repository(), user_id, result.receipt_id)
+    except (DatabaseError, LookupError):
+        log.warning("linking skipped", exc_info=True)
+        return
+    if candidate is None:
+        return
+    when = candidate["purchased_at"].strftime("%d.%m %H:%M") if candidate["purchased_at"] else "?"
+    await message.answer(
+        t(lang, "link_suggest", store=escape(candidate["store_name"] or "?"), time=when, total=money(candidate["total"], lang)),
+        reply_markup=link_keyboard(candidate["id"], result.receipt_id, lang),
+    )
+
+
+async def _handle_single(message: Message, bot: Bot, file_id: str) -> None:
+    lang = await user_language(message.from_user.id)
+    result = await _process_one(message, bot, file_id, lang)
+    if result is not None:
+        await _after_single(message, result, lang)
+
+
+async def _handle_album(entries: list[tuple[Message, Bot, str]]) -> None:
+    first, bot, _ = entries[0]
+    telegram_id = first.from_user.id
+    lang = await user_language(telegram_id)
+    await first.answer(t(lang, "album_received", n=len(entries)))
+
+    ids: list[int] = []
+    pending = pending_links.pop(telegram_id)
+    if pending is not None:
+        ids.append(pending)
+    for message, _, file_id in entries:  # one at a time: keeps API use and rate limits predictable
+        result = await _process_one(message, bot, file_id, lang)
+        if result is not None and result.receipt_id not in ids:
+            ids.append(result.receipt_id)
+    if len(ids) < 2:
+        return
+    try:
+        user_id = await db_user_id(telegram_id)
+        check = await link_receipts(get_repository(), user_id, ids, "album") if user_id else None
+    except (DatabaseError, LookupError):
+        log.warning("album linking failed", exc_info=True)
+        await first.answer(t(lang, "error"))
+        return
+    if check:
+        await send_crosscheck(first, check, lang)
+
+
+async def _handle_image(message: Message, bot: Bot, file_id: str) -> None:
+    if message.media_group_id:
+        key = f"{message.chat.id}:{message.media_group_id}"
+        albums.add(key, (message, bot, file_id), _handle_album)
+        return
+    await _handle_single(message, bot, file_id)
 
 
 @router.message(F.photo)
