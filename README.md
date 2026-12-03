@@ -50,7 +50,7 @@ Status of each step:
 | Reply card and buttons | F8 | ✅ Confirm, Edit total, Complaint, Delete, soliq.uz link, cheaper stores |
 | Complaint draft | F9 | ✅ core + Complaint button with official contacts (C9, checked 03.12.2026) |
 | `/stats`, `/narx`, `/delete`, `/help`, `/dashboard` | F10 | ✅ |
-| Dashboard | F11 | M2 to M4 |
+| Dashboard | F11 | ✅ 3 pages in `web/` (Prices, Flags, My receipts); deploy on Vercel, see `web/README.md` |
 | Seed data | F12 | ✅ 103 prices, 20 products, 6 chains (narxtahlil.uz, 25.11.2026) |
 | Multi-receipt cross-check | F13 | ✅ core + bot: album, Add another receipt, auto-suggest Yes/No, Unlink, cross-check card |
 
@@ -61,7 +61,7 @@ bot/      Telegram bot (aiogram 3): handlers, keyboards, card, texts/{uz,ru,en}.
 core/     receipt processing, no Telegram code: preprocess, qr, extract, validate, fiscal,
           normalize, prices, complaint, crosscheck, purchases, stats, pipeline, db
 db/       schema.sql, seed.sql
-web/      Next.js dashboard (from M2)
+web/      Next.js dashboard (Vercel, root directory web/)
 tests/    pytest, fixtures/, eval_accuracy.py
 ```
 
