@@ -80,9 +80,14 @@ _background: set[asyncio.Task] = set()
 
 def schedule_fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
     """After the card is sent, read the total from the soliq.uz page and update the card (F6)."""
-    if (get_settings().fiscal_check != "browser" or result.receipt_id is None or result.cached
-            or result.fiscal.status is not FiscalStatus.QR_UNVERIFIED or not result.fiscal.url):
+    mode = get_settings().fiscal_check
+    if mode != "browser" or result.receipt_id is None or result.cached \
+            or result.fiscal.status is not FiscalStatus.QR_UNVERIFIED or not result.fiscal.url:
+        log.info("soliq.uz check skipped: mode=%s saved=%s cached=%s status=%s url=%s qr=%s",
+                 mode, result.receipt_id is not None, result.cached, result.fiscal.status.value,
+                 bool(result.fiscal.url), (result.qr_raw or "")[:60])
         return
+    log.info("soliq.uz check started for receipt %s", result.receipt_id)
     task = asyncio.create_task(_fiscal_check(card_msg, result, telegram_id, lang))
     _background.add(task)
     task.add_done_callback(_background.discard)
@@ -92,6 +97,7 @@ async def _fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: i
     try:
         check = await check_portal(result.fiscal.url)
         if check.portal is None and check.total is None:
+            log.info("soliq.uz check for receipt %s found nothing (%s)", result.receipt_id, check.reason)
             return  # the card keeps the soliq.uz link and the Yes/No buttons
         repo = get_repository()
         user_id = await db_user_id(telegram_id)
@@ -104,6 +110,7 @@ async def _fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: i
             updated = apply_portal_total(current, check.total)    # total only
         await repo.update_receipt(user_id, result.receipt_id, updated)
         await card_msg.edit_text(render_card(updated, lang), reply_markup=receipt_keyboard(updated, lang))
+        log.info("soliq.uz check for receipt %s: %s", result.receipt_id, updated.fiscal.status.value)
     except Exception:
         log.warning("background fiscal check failed", exc_info=True)
 
