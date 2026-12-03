@@ -11,14 +11,16 @@ from aiogram import Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from bot.card import render_card
 from bot.handlers.common import send_crosscheck, user_language
 from bot.handlers.edit import EditTotal
 from bot.i18n import t
-from bot.keyboards import LinkCb, PurchaseCb, ReceiptCb
+from bot.keyboards import LinkCb, PurchaseCb, ReceiptCb, receipt_keyboard
 from bot.linking import pending_links
 from core.complaint import draft_complaint
 from core.db import DatabaseError, get_repository
 from core.models import Flag, FlagType
+from core.pipeline import apply_fiscal_answer
 from core.purchases import link_receipts, recheck_purchase, unlink_receipt
 
 log = logging.getLogger(__name__)
@@ -114,6 +116,19 @@ async def on_receipt_action(callback: CallbackQuery, callback_data: ReceiptCb, s
             await callback.answer()
             if callback.message:
                 await callback.message.answer(t(lang, "add_receipt_prompt"))
+            return
+
+        if action in ("fiscal_ok", "fiscal_bad"):
+            current = await repo.get_receipt(user_id, rid)
+            if current is None or current.receipt is None:
+                await callback.answer(t(lang, "not_found"), show_alert=True)
+                return
+            updated = apply_fiscal_answer(current, matches=action == "fiscal_ok")
+            await repo.update_receipt(user_id, rid, updated)
+            await callback.answer(t(lang, "fiscal_answer_saved"))
+            if callback.message:
+                await callback.message.edit_text(render_card(updated, lang),
+                                                 reply_markup=receipt_keyboard(updated, lang))
             return
 
         if action == "unlink":

@@ -16,7 +16,7 @@ import anthropic
 from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
-from core.fiscal import check_fiscal, fiscal_flags, status_for
+from core.fiscal import check_fiscal, fiscal_flags, status_for, user_fiscal_answer
 from core.models import (
     CheaperOption, FiscalResult, FiscalStatus, Flag, FlagType, Receipt, ReceiptResult, ResultStatus,
 )
@@ -133,7 +133,7 @@ async def process_receipt(
     # Fiscal check (F6): use the QR if it is a tax-portal link, otherwise a link
     # rebuilt from the printed fiscal fields (FM, receipt no., time, fiscal sign).
     fiscal_qr = fiscal_link(qr_raw, receipt, purchased_at).url or qr_raw
-    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt)
+    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt, fetch=settings.fiscal_fetch)
     flags += fiscal_flag_list
 
     result = ReceiptResult(
@@ -208,3 +208,11 @@ def apply_total_edit(result: ReceiptResult, new_total: int) -> ReceiptResult:
     kept = [f for f in result.flags if f.type is FlagType.OVERCHARGE]
     flags = validate(receipt) + fiscal_flags(receipt, fiscal) + kept
     return result.model_copy(update={"receipt": receipt, "fiscal": fiscal, "flags": flags, "cached": False})
+
+
+def apply_fiscal_answer(result: ReceiptResult, matches: bool) -> ReceiptResult:
+    """User compared the receipt with soliq.uz (F6): verified, or a fiscal mismatch flag."""
+    assert result.receipt is not None
+    fiscal, new_flags = user_fiscal_answer(result.receipt, result.fiscal, matches)
+    flags = [f for f in result.flags if f.type is not FlagType.FISCAL] + new_flags
+    return result.model_copy(update={"fiscal": fiscal, "flags": flags, "cached": False})
