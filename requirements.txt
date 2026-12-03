@@ -10,6 +10,7 @@ beautifulsoup4>=4.12
 playwright>=1.48        # fiscal check reads the soliq.uz page in headless Chromium; then: playwright install chromium
 python-dotenv>=1.0
 pyzbar>=0.1.9           # needs the zbar system library (apt: libzbar0, brew: zbar)
+zxing-cpp>=2.2         # main QR decoder; pip wheel, no system library
 opencv-python-headless>=4.10
 numpy>=1.26
 rapidfuzz>=3.9

@@ -5,7 +5,15 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFilter
 
 from core import qr
-from core.qr import decode_qr
+from core.qr import decode_qr, has_strong_decoder
+
+# Real thermal-paper photos need zxing-cpp or zbar; OpenCV alone reads few of them.
+# Skip (not fail) on a machine that has neither, so `pytest` passes on a clean install.
+needs_strong_decoder = pytest.mark.skipif(
+    not has_strong_decoder(), reason="needs zxing-cpp (pip) or the zbar system library"
+)
+needs_zbar = pytest.mark.skipif(qr.pyzbar is None, reason="zbar system library not installed")
+needs_zxing = pytest.mark.skipif(qr.zxingcpp is None, reason="zxing-cpp not installed")
 
 URL = "https://ofd.soliq.uz/check?t=UZ191211502853&r=1234&c=20261201182000&s=461742151431"
 
@@ -59,12 +67,76 @@ def test_opencv_fallback_when_pyzbar_missing(monkeypatch):
 FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
 
 
+@needs_strong_decoder
 @pytest.mark.parametrize("fixture,expected_prefix", [
     ("001_autodriver", "https://ofd.soliq.uz/check?t=YZ231006043577"),
     ("002_era", "https://ofd.soliq.uz/check?t=VG544170048028"),
 ])
 def test_real_receipt_qr(fixture, expected_prefix):
     assert decode_qr((FIXTURES / fixture / "image.jpg").read_bytes()).startswith(expected_prefix)
+
+
+@needs_zxing
+@pytest.mark.parametrize("fixture,expected_prefix", [
+    # 015: read since zxing-cpp was added; 006: curled and shadowed, read only by
+    # locating the QR, cropping it and adaptive-thresholding the crop.
+    ("015_era_photo2", "https://ofd.soliq.uz/check?t=VG544170048028&r=3072"),
+    ("006_marxamat_levodeks", "https://ofd.soliq.uz/check?t=VG544170043529&r=6253"),
+])
+def test_hard_real_receipt_qr(fixture, expected_prefix):
+    assert decode_qr((FIXTURES / fixture / "image.jpg").read_bytes()).startswith(expected_prefix)
+
+
+@needs_zbar
+def test_zbar_decodes_real_receipt(monkeypatch):
+    monkeypatch.setattr(qr, "zxingcpp", None)
+    assert decode_qr((FIXTURES / "002_era" / "image.jpg").read_bytes()).startswith(
+        "https://ofd.soliq.uz/check?t=VG544170048028"
+    )
+
+
+@needs_zxing
+def test_zxing_decodes_without_zbar(monkeypatch):
+    monkeypatch.setattr(qr, "pyzbar", None)
+    assert decode_qr((FIXTURES / "002_era" / "image.jpg").read_bytes()).startswith(
+        "https://ofd.soliq.uz/check?t=VG544170048028"
+    )
+
+
+@needs_zxing
+def test_fixture_qr_decode_rate():
+    """Regression guard for the whole labeled set: 10 of 15 photos on 03.12.2026 (was 8)."""
+    import json
+
+    decoded = 0
+    for d in sorted(p for p in FIXTURES.iterdir() if p.is_dir()):
+        expected = json.loads((d / "expected.json").read_text(encoding="utf-8"))
+        if not expected.get("has_qr"):
+            continue
+        got = decode_qr((d / "image.jpg").read_bytes()) or ""
+        decoded += qr.FISCAL_MARKER in got and (expected.get("fiscal_module") or "") in got
+    assert decoded >= 10
+
+
+def test_time_budget_stops_early():
+    import time
+
+    start = time.monotonic()
+    buf = io.BytesIO()
+    Image.new("RGB", (2000, 2600), "white").save(buf, format="JPEG")
+    assert decode_qr(buf.getvalue(), time_budget_s=0.0) is None
+    assert time.monotonic() - start < 2
+
+
+def test_shadowed_qr_decodes():
+    """A dark shadow over half the code, like a hand over the receipt."""
+    page = Image.open(io.BytesIO(_receipt_with_qr())).convert("L")
+    shadow = Image.new("L", page.size, 255)
+    ImageDraw.Draw(shadow).rectangle((0, 1150, page.width, page.height), fill=120)
+    page = Image.composite(page, page.point(lambda p: p * 45 // 100), shadow.point(lambda p: 255 if p > 128 else 0))
+    buf = io.BytesIO()
+    page.convert("RGB").save(buf, format="JPEG", quality=85)
+    assert decode_qr(buf.getvalue()) == URL
 
 
 def test_fiscal_qr_preferred_over_promo_qr():
