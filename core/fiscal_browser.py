@@ -67,24 +67,37 @@ async def close() -> None:
     _playwright = _browser = None
 
 
+def _is_receipt_api(response: Any) -> bool:
+    return API_MARKER in response.url and response.request.method == "POST"
+
+
 async def render_page(url: str) -> tuple[str, list[Any]]:
-    """Open the page like a browser; return (rendered HTML, JSON the page loaded from the portal)."""
+    """Open the page like a browser; return (rendered HTML, JSON the page loaded from the portal).
+
+    We wait for the page's own receipt request instead of "network idle": the page also
+    loads a Yandex map that keeps the network busy. Maps, images and fonts are skipped.
+    """
     browser = await _get_browser()
     context = await browser.new_context(locale="uz-UZ")
     page = await context.new_page()
+
+    async def skip_heavy(route: Any) -> None:
+        req = route.request
+        if req.resource_type in ("image", "media", "font") or "yandex" in req.url:
+            await route.abort()
+        else:
+            await route.continue_()
+
+    await page.route("**/*", skip_heavy)
     loaded: list[Any] = []
-
-    async def on_response(response: Any) -> None:
-        if API_MARKER in response.url and response.request.method == "POST":
-            try:
-                loaded.append(await response.json())
-            except Exception:
-                pass
-
-    page.on("response", lambda r: asyncio.ensure_future(on_response(r)))
     try:
-        await page.goto(url, wait_until="networkidle", timeout=PAGE_TIMEOUT_S * 1000)
-        await page.wait_for_timeout(SETTLE_MS)
+        async with page.expect_response(_is_receipt_api, timeout=PAGE_TIMEOUT_S * 1000) as info:
+            await page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_S * 1000)
+        try:
+            loaded.append(await (await info.value).json())
+        except Exception:
+            log.info("soliq.uz receipt response was not JSON")
+        await page.wait_for_timeout(SETTLE_MS)   # let the page render, for the HTML fallback
         return await page.content(), loaded
     finally:
         await context.close()
