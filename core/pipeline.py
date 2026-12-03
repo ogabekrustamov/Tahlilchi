@@ -14,6 +14,7 @@ from datetime import datetime
 import anthropic
 
 from core.config import Settings, get_settings
+from core.dataset import record_sample
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
 from core.fiscal import check_fiscal, fiscal_flags, status_for, user_fiscal_answer
@@ -170,6 +171,10 @@ async def process_receipt(
     except DatabaseError:
         # The user still gets the extracted card; buttons that need an id are hidden.
         log.warning("could not save receipt; replying without persistence")
+        return result
+
+    # Opt-in training dataset (no-op without consent; never fails the receipt).
+    await record_sample(repo, user, result, outcome, path, prepared.width, prepared.height)
     return result
 
 

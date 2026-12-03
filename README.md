@@ -96,6 +96,7 @@ Each team member should use their own test bot token, since two processes can't 
 | `/stats` | this month's spending by category, flagged receipts (a purchase with several receipts counts once) |
 | `/narx sut` | 5 cheapest stores for a product over the last 30 days (fuzzy match, Latin or Cyrillic) |
 | `/dashboard` | a link to the "My receipts" web page, valid 24 hours |
+| `/consent` | allow or stop using your receipts to improve recognition |
 | `/delete` | after confirmation, deletes all the user's rows and photos |
 | `/cancel` | stop "Edit total" |
 
@@ -156,6 +157,31 @@ python -c "import asyncio,sys; from core.fiscal import portal_url, fetch_portal_
 
 Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `qr_unverified` (link built; the page check is running or failed, so the user can compare), `verified` (portal total within 1 so'm, or confirmed by the user), `mismatch` (adds a `fiscal` flag).
 
+## Training data (opt-in)
+
+After choosing a language, users are asked whether their receipts may be used to improve recognition. They can change this any time with `/consent`. For users who agree, every processed receipt also gets a `training_samples` row:
+
+| Column | Meaning |
+| --- | --- |
+| `image_path` | the photo in the private `receipts` bucket (upright, max 1 500 px, JPEG) |
+| `model_output` | the extraction exactly as the model returned it; never edited |
+| `label` | the best known truth; use it as the training target |
+| `label_source` | `model` → `user_confirmed` (Confirm button) → `user_edited` (Edit total) → `team_verified` (set by hand); a weaker source never overwrites a stronger one |
+| `edited_fields` | which fields differ from `model_output` |
+| `fiscal_total` | the total from soliq.uz, an independent check of `label.total` |
+| `model`, `prompt_version`, tokens, `latency_ms` | which model and prompt produced the output |
+
+To verify a sample by hand, fix `label` in the Supabase table editor and set `label_source` to `team_verified`.
+
+Export (needs the Supabase keys in `.env`):
+
+```bash
+python -m scripts.export_dataset --out dataset/
+python -m scripts.export_dataset --out dataset/ --reviewed   # only labels a person checked
+```
+
+This writes `dataset/images/<id>.jpg` and `dataset/labels.jsonl`, with no Telegram or user ids. `dataset/` is git-ignored; it contains user photos, so keep it private.
+
 ## Dashboard data contract (for `web/`)
 
 The dashboard uses the anon key and can read only these:
@@ -192,5 +218,6 @@ The dashboard uses the anon key and can read only these:
 - The public dashboard shows only aggregate prices and flag counts, never user data.
 - `/delete` removes all of a user's rows (cascade) and every image under their folder in the bucket.
 - `/dashboard` links use a random token that expires after 24 hours; the anon key can't read user tables directly.
+- Receipts are kept for training only if the user agrees (`/consent`); saying no later deletes their training rows, and `/delete` deletes everything.
 - The bot never sends complaints or contacts any agency on the user's behalf.
 - No API keys are committed; see `.env.example`.

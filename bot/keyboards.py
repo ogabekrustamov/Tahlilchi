@@ -34,6 +34,10 @@ class PurchaseCb(CallbackData, prefix="pu"):
     receipt_id: int  # any receipt of the purchase (for the complaint facts)
 
 
+class ConsentCb(CallbackData, prefix="cs"):
+    answer: str  # yes | no
+
+
 class DeleteMeCb(CallbackData, prefix="del"):
     answer: str  # yes | no
 
@@ -101,6 +105,14 @@ def crosscheck_keyboard(purchase_id: int, receipt_ids: list[int], mismatch: bool
     if receipt_ids:
         sizes.append(min(len(receipt_ids), 3))
     kb.adjust(*sizes)
+    return kb.as_markup()
+
+
+def consent_keyboard(lang: str) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=t(lang, "consent_yes"), callback_data=ConsentCb(answer="yes"))
+    kb.button(text=t(lang, "consent_no"), callback_data=ConsentCb(answer="no"))
+    kb.adjust(1)
     return kb.as_markup()
 
 

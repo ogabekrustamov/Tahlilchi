@@ -30,7 +30,7 @@
   "confirmed": "✅ Tasdiqlandi",
   "deleted": "🗑 Chek o'chirildi.",
   "not_found": "Chek topilmadi.",
-  "help": "Tahlilchi do'kon cheklarini tekshiradi: summalar, QQS, fiskal QR va narxlar.\n\nChekni xariddan keyin 48 soat ichida yuboring: soliq.uz undan keyin chekni ko'rsatmaydi.\n\nChek rasmini yuboring. Bitta xaridning bir nechta chekini birga (albom qilib) yuborsangiz, ular solishtiriladi.\nRasmlar Claude API (Anthropic) orqali qayta ishlanadi.\n\n/stats: shu oydagi xarajatlar\n/narx sut: mahsulot eng arzon qayerda\n/dashboard: cheklaringiz veb sahifada\n/delete: barcha ma'lumotlaringizni o'chirish\n/start: tilni o'zgartirish\n/help: yordam",
+  "help": "Tahlilchi do'kon cheklarini tekshiradi: summalar, QQS, fiskal QR va narxlar.\n\nChekni xariddan keyin 48 soat ichida yuboring: soliq.uz undan keyin chekni ko'rsatmaydi.\n\nChek rasmini yuboring. Bitta xaridning bir nechta chekini birga (albom qilib) yuborsangiz, ular solishtiriladi.\nRasmlar Claude API (Anthropic) orqali qayta ishlanadi.\n\n/stats: shu oydagi xarajatlar\n/narx sut: mahsulot eng arzon qayerda\n/dashboard: cheklaringiz veb sahifada\n/consent: cheklarimdan o'qitish uchun foydalanish\n/delete: barcha ma'lumotlaringizni o'chirish\n/start: tilni o'zgartirish\n/help: yordam",
   "cmd_start": "Tilni o'zgartirish",
   "cmd_help": "Yordam",
   "cmd_stats": "Shu oydagi xarajatlar",
@@ -127,5 +127,13 @@
   "menu_placeholder": "Chek rasmini yuboring yoki tugmani bosing",
   "narx_ask": "Qaysi mahsulot? Nomini yozing, masalan: sut, shakar, banan.",
   "menu_ready": "Chek rasmini yuboring. Boshqa amallar pastdagi tugmalarda.",
-  "fiscal_expired": "⌛ Fiskal chek: soliq.uz chekni xariddan keyin faqat 48 soat ko'rsatadi, bu chekni endi onlayn tekshirib bo'lmaydi."
+  "fiscal_expired": "⌛ Fiskal chek: soliq.uz chekni xariddan keyin faqat 48 soat ko'rsatadi, bu chekni endi onlayn tekshirib bo'lmaydi.",
+  "consent_ask": "Chek rasmlaringiz va ulardan o'qilgan ma'lumotlarni chek o'qishni yaxshilash uchun saqlab qo'yishimiz mumkinmi?\n\n• Ulardan faqat Tahlilchi jamoasi foydalanadi; hech qachon e'lon qilinmaydi va sotilmaydi.\n• Istalgan vaqtda /consent orqali o'zgartirishingiz mumkin.\n• /delete hammasini, shu jumladan bularni ham o'chiradi.",
+  "consent_yes": "✅ Ha, foydalanish mumkin",
+  "consent_no": "Yo'q, rahmat",
+  "consent_saved_yes": "Rahmat! Cheklaringiz o'qishni yaxshilashga yordam beradi. O'zgartirish: /consent.",
+  "consent_saved_no": "Mayli, cheklaringiz o'qitish uchun saqlanmaydi. O'zgartirish: /consent.",
+  "consent_status_yes": "Hozir: cheklaringiz o'qishni yaxshilash uchun ishlatiladi.",
+  "consent_status_no": "Hozir: cheklaringiz o'qitish uchun ishlatilmaydi.",
+  "cmd_consent": "Cheklarimdan o'qitish uchun foydalanish"
 }

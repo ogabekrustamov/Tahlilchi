@@ -109,6 +109,14 @@ class Repository(Protocol):
     async def set_language(self, telegram_id: int, language: str) -> None: ...
     async def delete_user(self, telegram_id: int) -> bool: ...
     async def create_dashboard_token(self, user_id: int, token: str, expires_at: datetime) -> None: ...
+    async def set_training_consent(self, telegram_id: int, consent: bool) -> None: ...
+    # training dataset (opt-in)
+    async def save_training_sample(self, row: dict[str, Any]) -> None: ...
+    async def get_training_sample(self, receipt_id: int) -> dict[str, Any] | None: ...
+    async def update_training_label(self, receipt_id: int, label: dict[str, Any], label_source: str,
+                                    edited_fields: list[str]) -> None: ...
+    async def list_training_samples(self, sources: list[str] | None = None) -> list[dict[str, Any]]: ...
+    async def download_image(self, path: str) -> bytes: ...
     # receipts
     async def find_receipt_by_hash(self, user_id: int, image_hash: str) -> ReceiptResult | None: ...
     async def get_receipt(self, user_id: int, receipt_id: int) -> ReceiptResult | None: ...
@@ -159,6 +167,7 @@ class MemoryRepository:
         self.purchases: dict[int, dict[str, Any]] = {}
         self.purchase_flag_rows: dict[int, list[dict[str, Any]]] = {}
         self.dashboard_tokens: dict[str, dict[str, Any]] = {}
+        self.training: dict[int, dict[str, Any]] = {}  # receipt_id -> sample
 
     def load_seed(self) -> None:
         """Add the seed prices (core/seed_data.py), like db/seed.sql does in Supabase."""
@@ -187,7 +196,7 @@ class MemoryRepository:
     async def get_or_create_user(self, telegram_id: int) -> tuple[dict[str, Any], bool]:
         if telegram_id in self.users:
             return self.users[telegram_id], False
-        user = {"id": next(self._ids), "telegram_id": telegram_id, "language": "uz"}
+        user = {"id": next(self._ids), "telegram_id": telegram_id, "language": "uz", "training_consent": False}
         self.users[telegram_id] = user
         return user, True
 
@@ -210,6 +219,31 @@ class MemoryRepository:
 
     async def create_dashboard_token(self, user_id: int, token: str, expires_at: datetime) -> None:
         self.dashboard_tokens[token] = {"user_id": user_id, "expires_at": expires_at}
+
+    async def set_training_consent(self, telegram_id: int, consent: bool) -> None:
+        user, _ = await self.get_or_create_user(telegram_id)
+        user["training_consent"] = consent
+        user["consent_at"] = datetime.now().astimezone()
+        if not consent:
+            self.training = {k: v for k, v in self.training.items() if v["user_id"] != user["id"]}
+
+    async def save_training_sample(self, row: dict[str, Any]) -> None:
+        sid = next(self._ids)
+        self.training[row["receipt_id"]] = {"id": sid, "label_source": "model", "edited_fields": [], **row}
+
+    async def get_training_sample(self, receipt_id: int) -> dict[str, Any] | None:
+        return self.training.get(receipt_id)
+
+    async def update_training_label(self, receipt_id: int, label: dict[str, Any], label_source: str,
+                                    edited_fields: list[str]) -> None:
+        if receipt_id in self.training:
+            self.training[receipt_id].update(label=label, label_source=label_source, edited_fields=edited_fields)
+
+    async def list_training_samples(self, sources: list[str] | None = None) -> list[dict[str, Any]]:
+        return [s for s in self.training.values() if sources is None or s["label_source"] in sources]
+
+    async def download_image(self, path: str) -> bytes:
+        return self.images[path]
 
     # receipts
     def _flags_for(self, rid: int) -> list[dict[str, Any]]:
@@ -290,6 +324,7 @@ class MemoryRepository:
             return False
         del self.receipts[receipt_id]
         self.flags.pop(receipt_id, None)
+        self.training.pop(receipt_id, None)
         item_ids = {iid for iid, it in self.items.items() if it["receipt_id"] == receipt_id}
         for iid in item_ids:
             del self.items[iid]
@@ -517,6 +552,44 @@ class SupabaseRepository:
     async def create_dashboard_token(self, user_id: int, token: str, expires_at: datetime) -> None:
         await self._run(lambda: self._t("dashboard_tokens").insert(
             {"token": token, "user_id": user_id, "expires_at": expires_at.isoformat()}).execute())
+
+    async def set_training_consent(self, telegram_id: int, consent: bool) -> None:
+        user, _ = await self.get_or_create_user(telegram_id)
+        await self._run(lambda: self._t("users").update({
+            "training_consent": consent, "consent_at": datetime.now().astimezone().isoformat(),
+        }).eq("id", user["id"]).execute())
+        if not consent:
+            await self._run(lambda: self._t("training_samples").delete().eq("user_id", user["id"]).execute())
+
+    async def save_training_sample(self, row: dict[str, Any]) -> None:
+        await self._run(lambda: self._t("training_samples").upsert(row, on_conflict="receipt_id").execute())
+
+    async def get_training_sample(self, receipt_id: int) -> dict[str, Any] | None:
+        res = await self._run(lambda: self._t("training_samples").select("*")
+                              .eq("receipt_id", receipt_id).limit(1).execute())
+        return res.data[0] if res.data else None
+
+    async def update_training_label(self, receipt_id: int, label: dict[str, Any], label_source: str,
+                                    edited_fields: list[str]) -> None:
+        await self._run(lambda: self._t("training_samples").update({
+            "label": label, "label_source": label_source, "edited_fields": edited_fields,
+            "updated_at": datetime.now().astimezone().isoformat(),
+        }).eq("receipt_id", receipt_id).execute())
+
+    async def list_training_samples(self, sources: list[str] | None = None) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        page = 1000
+        while True:
+            query = self._t("training_samples").select("*").order("id")
+            if sources:
+                query = query.in_("label_source", sources)
+            res = await self._run(lambda query=query, start=len(rows): query.range(start, start + page - 1).execute())
+            rows += res.data
+            if len(res.data) < page:
+                return rows
+
+    async def download_image(self, path: str) -> bytes:
+        return await self._run(lambda: self._client.storage.from_(self._bucket).download(path))
 
     # receipts
     async def _receipt_flags(self, receipt_id: int) -> list[dict[str, Any]]:

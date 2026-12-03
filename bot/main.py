@@ -66,7 +66,7 @@ async def main() -> None:
         await bot.session.close()
 
 
-COMMANDS = ("start", "help", "stats", "narx", "dashboard", "delete")
+COMMANDS = ("start", "help", "stats", "narx", "dashboard", "consent", "delete")
 
 
 async def set_commands(bot: Bot) -> None:

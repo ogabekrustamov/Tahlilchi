@@ -18,6 +18,7 @@ from bot.i18n import t
 from bot.keyboards import LinkCb, PurchaseCb, ReceiptCb, receipt_keyboard
 from bot.linking import pending_links
 from core.complaint import draft_complaint
+from core.dataset import mark_confirmed
 from core.db import DatabaseError, get_repository
 from core.models import Flag, FlagType
 from core.pipeline import apply_fiscal_answer
@@ -82,6 +83,9 @@ async def on_receipt_action(callback: CallbackQuery, callback_data: ReceiptCb, s
             if not await repo.set_confirmed(user_id, rid):
                 await callback.answer(t(lang, "not_found"), show_alert=True)
                 return
+            current = await repo.get_receipt(user_id, rid)
+            if current is not None and current.receipt is not None:
+                await mark_confirmed(repo, rid, current.receipt)
             await callback.answer(t(lang, "confirmed"))
             return
 
