@@ -9,6 +9,7 @@ import sys
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramNetworkError, TelegramNotFound, TelegramUnauthorizedError
 from aiogram.types import BotCommand
 
 from bot.i18n import LANGUAGES, t
@@ -16,6 +17,9 @@ from bot.i18n import LANGUAGES, t
 from bot.handlers import build_router
 from core.config import get_settings
 from core.db import get_repository
+
+
+STARTUP_ATTEMPTS = 4
 
 
 async def main() -> None:
@@ -31,13 +35,35 @@ async def main() -> None:
         logging.warning("ANTHROPIC_API_KEY is not set; the SDK will try other credential sources")
 
     get_repository(settings)  # fail fast on bad Supabase config
-    bot = Bot(settings.telegram_bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot = Bot(settings.telegram_bot_token.strip().strip('"').strip("'"),
+              default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    me = None
+    for attempt in range(1, STARTUP_ATTEMPTS + 1):
+        try:
+            me = await bot.get_me()
+            break
+        except TelegramNetworkError as exc:
+            logging.warning("can't reach api.telegram.org (attempt %d/%d): %s", attempt, STARTUP_ATTEMPTS, exc)
+            if attempt == STARTUP_ATTEMPTS:
+                await bot.session.close()
+                sys.exit("Can't reach api.telegram.org. Check your internet connection or VPN, then run again.")
+            await asyncio.sleep(3 * attempt)
+        except (TelegramNotFound, TelegramUnauthorizedError):
+            await bot.session.close()
+            sys.exit(
+                "Telegram rejected TELEGRAM_BOT_TOKEN. Copy the full token from @BotFather "
+                "(looks like 123456789:AA...; no quotes, no spaces, no 'bot' prefix) into .env."
+            )
+    logging.info("running as @%s", me.username)
     dp = Dispatcher()
     dp.include_router(build_router())
-    # Keep updates sent while the bot was restarting (e.g. during a Railway redeploy).
-    await bot.delete_webhook(drop_pending_updates=False)
-    await set_commands(bot)
-    await dp.start_polling(bot)
+    try:
+        # Keep updates sent while the bot was restarting (e.g. during a Railway redeploy).
+        await bot.delete_webhook(drop_pending_updates=False)
+        await set_commands(bot)
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 
 COMMANDS = ("start", "help", "stats", "narx", "dashboard", "consent", "delete")

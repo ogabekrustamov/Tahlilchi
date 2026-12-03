@@ -46,12 +46,12 @@ Status of each step:
 | AI extraction | F4 | ✅ M1 |
 | Math / VAT validation | F5 | ✅ core |
 | Fiscal check | F6 | ✅ `core/fiscal.py` (parser to confirm on real receipts, see below) |
-| Normalization, overcharge | F7 | ✅ core (needs seed data) |
+| Normalization, overcharge | F7 | ✅ core, works on seed prices |
 | Reply card and buttons | F8 | ✅ Confirm, Edit total, Complaint, Delete, soliq.uz link, cheaper stores |
-| Complaint draft | F9 | ✅ core + Complaint button (contacts to confirm, C9) |
+| Complaint draft | F9 | ✅ core + Complaint button with official contacts (C9, checked 03.12.2026) |
 | `/stats`, `/narx`, `/delete`, `/help`, `/dashboard` | F10 | ✅ |
-| Dashboard | F11 | M2 to M4 |
-| Seed data | F12 | M3 |
+| Dashboard | F11 | ✅ 3 pages in `web/` (Prices, Flags, My receipts); deploy on Vercel, see `web/README.md` |
+| Seed data | F12 | ✅ 103 prices, 20 products, 6 chains (narxtahlil.uz, 25.11.2026) |
 | Multi-receipt cross-check | F13 | ✅ core + bot: album, Add another receipt, auto-suggest Yes/No, Unlink, cross-check card |
 
 ## Repo layout
@@ -61,7 +61,7 @@ bot/      Telegram bot (aiogram 3): handlers, keyboards, card, texts/{uz,ru,en}.
 core/     receipt processing, no Telegram code: preprocess, qr, extract, validate, fiscal,
           normalize, prices, complaint, crosscheck, purchases, stats, pipeline, db
 db/       schema.sql, seed.sql
-web/      Next.js dashboard (from M2)
+web/      Next.js dashboard (Vercel, root directory web/)
 tests/    pytest, fixtures/, eval_accuracy.py
 ```
 
@@ -74,6 +74,7 @@ Requirements: Python 3.12+, a Telegram bot token from [@BotFather](https://t.me/
 # Without it the bot falls back to OpenCV only.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+playwright install chromium   # headless browser for the soliq.uz check
 cp .env.example .env        # fill in TELEGRAM_BOT_TOKEN and ANTHROPIC_API_KEY
 python -m bot.main
 ```
@@ -81,7 +82,7 @@ python -m bot.main
 Without `SUPABASE_URL` the bot keeps everything in memory, which is enough to try it locally. To use Supabase:
 
 1. Create a Supabase project, open the SQL editor and run all of `db/schema.sql`. It creates the tables, row-level security, the dashboard views and RPC, and the **private** storage bucket `receipts`. The file is safe to run again after changes.
-2. Optionally run `db/seed.sql` for seed prices.
+2. Run `db/seed.sql` for seed prices (103 public prices across Baraka, Havas, Korzinka, Magnit, Makro, Olma). Edit prices in `core/seed_data.py` and regenerate with `python -m db.make_seed`. Without Supabase, the in-memory store loads the same seed on start, so the overcharge flag and `/narx` work locally.
 3. Put `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in `.env` (the service key is for the backend only; never put it in `web/`).
 
 Each team member should use their own test bot token, since two processes can't long-poll the same bot.
@@ -124,26 +125,28 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 | Date | Model | Effort | Receipts | Correct total | Correct date | Correct item count | Cost per receipt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| _tbd_ | claude-sonnet-5-5 | low | | | | | |
+| 2026-12-03 | claude-sonnet-5-5 | low | 15 (11 distinct receipts) | 100% | 93% | 100% | $0.013 (median 3.0 s) |
+
+Fiscal QR decoded on 8 of 15 photos; a tax-portal link was found (QR or rebuilt from printed fields) on 13 of 15.
 
 ## Fiscal QR format (F6 findings)
 
-**To fill in on Day 1 (B6, Bot + Web):** scan 5 to 10 real receipts and record what the QR contains and what the tax portal page shows. The code in `core/fiscal.py` currently assumes the following; change it if the findings differ.
+Checked on 11 real receipts (15 photos in `tests/fixtures/`). The fiscal QR is a **URL to the tax portal**:
 
-| Question | Assumed in code | Found on real receipts |
-| --- | --- | --- |
-| What the QR contains | URL `https://ofd.soliq.uz/check?t=<terminal>&r=<receipt no>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>`; a bare `t=…&r=…&c=…&s=…` string is turned into that URL | |
-| Host | any `*.soliq.uz` (other hosts are never fetched) | |
-| Is the total in plain HTML? | yes, next to a label like "Jami to'lov" / "Итого" (VAT rows are skipped) | |
-| If the page needs JavaScript | status `qr_unverified` + "Open on soliq.uz" button | |
+```text
+https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>
+```
 
-| # | Store | QR content (shape only, no full fiscal sign) | Page readable without JS? | Total on page = printed total? |
-| --- | --- | --- | --- | --- |
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| Receipt | `t` (FM) | `r` | `c` (date/time) | `s` (fiscal sign) | Decoded |
+| --- | --- | --- | --- | --- | --- |
+| AUTODRIVER STUDY | YZ231006043577 | 37504 | 20261127093111 | 510451924966 | yes |
+| ERA | VG544170048028 | 3072 | 20261123131443 | 649854451006 | yes |
+| XALQ RETAIL | LG420211614936 | 109679 | 20261125221220 | 105621157306 | yes in the sideways photo; no in the photo where the QR is torn |
+| Korzinka (2 receipts) | UZ210317220188 | 130268, 130269 | 20261202140144, 20261202140211 | 405713739911, 397022433342 | yes (a promo QR sits above it; we prefer the soliq.uz one) |
+
+- The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt (FM / TI, Chek raqami / # / RS, date, FB / FS / Fiskal belgi). When the QR can't be read, `core/qr.py: build_soliq_url` rebuilds the same link from those printed fields, which the model extracts.
+- QR decoding works on 8 of 15 photos. Failures are curled or shadowed paper and one torn QR. With the rebuilt link, 13 of 15 have a portal URL.
+- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. **B6 result (03.12.2026):** `ofd.soliq.uz/check` is a JavaScript app: the HTML is an empty shell and the page's own script loads the receipt from a signed private API. So after the card is sent, the bot opens the official page in headless Chromium (`core/fiscal_browser.py`, Playwright), the way a person's browser does, reads the registered receipt (the data the page itself loaded) and compares it field by field with the photo: total, VAT, STIR, date and time, receipt number, and every item (quantity and amount; items on the photo but not on soliq.uz are "not fiscalized"). The card is edited to `verified` or `mismatch` with a list of differences (`core/fiscal_compare.py`). It never calls the private API itself; one page at a time, at most 1 per second, each link once, 15 s timeout. If the page can't be read, the card keeps the "Open on soliq.uz" link and "total matches / doesn't match" buttons. `FISCAL_CHECK=browser|html|off` picks the mode. Debug one receipt: `python -m core.fiscal_browser "<soliq.uz link>"`.
 
 How to check one receipt quickly:
 
@@ -152,7 +155,7 @@ python -c "from core.qr import decode_qr; print(decode_qr(open('receipt.jpg','rb
 python -c "import asyncio,sys; from core.fiscal import portal_url, fetch_portal_total; q=sys.argv[1]; print(asyncio.run(fetch_portal_total(q, portal_url(q))))" "<qr string>"
 ```
 
-Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `verified` (totals within 1 so'm), `mismatch` (adds a `fiscal` flag with both totals), `qr_unverified` (unreachable, JavaScript page or not parsed). Each QR is fetched once per process, at most 1 request per second, timeout 5 s.
+Fiscal statuses: `no_qr` (adds a `fiscal` flag, not on card slips), `qr_unverified` (link built; the page check is running or failed, so the user can compare), `verified` (portal total within 1 so'm, or confirmed by the user), `mismatch` (adds a `fiscal` flag).
 
 ## Training data (opt-in)
 
@@ -185,10 +188,12 @@ The dashboard uses the anon key and can read only these:
 
 | Object | Used by | Columns |
 | --- | --- | --- |
-| `v_prices_by_store` | Page 1 "Prices" | product, unit, unit_size, category, store_name, median_unit_price, observations, last_seen (30 days) |
+| `v_public_stats` | Home page tiles | receipts_checked, receipts_with_problems, fiscal_verified, fiscal_mismatch, fiscal_no_qr, overcharges, stores_with_prices, products_with_prices |
+| `v_prices_by_store` | Page 1 "Prices" | product_id, canonical_name, unit, unit_size, category, store_id, store_name, median_unit_price, observations, last_seen (30 days) |
 | `v_flags_by_store` | Page 2 "Flags" chart | store_name, type, flag_count (includes `cross_check`) |
 | `v_recent_flags` | Page 2 recent list | created_at, type, check_name, store_name (last 50, no user data) |
-| `dashboard_my_receipts(p_token)` RPC | Page 3 "My receipts" | `{receipts: [...with purchase_id, cross_check_status, flags], purchase_flags: [...], monthly: [{month, category, amount}]}`; `null` for a bad or expired token |
+| `dashboard_my_receipt(p_token, p_receipt_id)` RPC | Receipt detail page | one receipt with image_path, fiscal fields for the soliq.uz link, items, flags; `null` unless the token's user owns it |
+| `dashboard_my_receipts(p_token)` RPC | Page 3 "My receipts" | `{receipts: [...with purchase_id, cross_check_status, fiscal_total, vat, items, flags], purchase_flags: [...], monthly: [{month, category, amount}]}`; `null` for a bad or expired token |
 
 `/dashboard` sends `{DASHBOARD_URL}/me?t=<token>`. Call it from the page with `supabase.rpc('dashboard_my_receipts', { p_token: t })`.
 

@@ -13,7 +13,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt \
+    && playwright install --with-deps chromium   # fiscal check renders the soliq.uz page
 
 COPY core ./core
 COPY bot ./bot

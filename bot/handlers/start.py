@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.handlers.common import user_language
 from bot.i18n import LANGUAGES, t
 from bot.keyboards import ConsentCb, LanguageCb, consent_keyboard, language_keyboard
+from bot.menu import button_texts, main_menu
 from core.db import DatabaseError, get_repository
 
 router = Router(name="start")
@@ -34,7 +36,9 @@ async def on_language(callback: CallbackQuery, callback_data: LanguageCb) -> Non
         return
     await callback.answer()
     if callback.message:
-        await callback.message.edit_text(f"{t(lang, 'welcome')}\n\n{t(lang, 'send_photo')}")
+        await callback.message.edit_text(t(lang, "welcome"))
+        # A reply keyboard can't be attached by editing, so the menu comes in a new message.
+        await callback.message.answer(t(lang, "menu_ready"), reply_markup=main_menu(lang))
         await callback.message.answer(t(lang, "consent_ask"), reply_markup=consent_keyboard(lang))
 
 
@@ -64,6 +68,14 @@ async def on_consent(callback: CallbackQuery, callback_data: ConsentCb) -> None:
 
 
 @router.message(Command("help"))
-async def cmd_help(message: Message) -> None:
+@router.message(F.text.in_(button_texts("menu_help")))
+async def cmd_help(message: Message, state: FSMContext) -> None:
+    await state.clear()
     lang = await user_language(message.from_user.id)
-    await message.answer(t(lang, "help"))
+    await message.answer(t(lang, "help"), reply_markup=main_menu(lang))
+
+
+@router.message(F.text.in_(button_texts("menu_language")))
+async def btn_language(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await message.answer(t("uz", "choose_language"), reply_markup=language_keyboard())

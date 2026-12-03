@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "«Anglesey Food» MChJ XK (Korzinka - IT Park)",
+  "tax_id": "202099756",
+  "datetime": "2026-12-02T14:02:11+05:00",
+  "total": 8857,
+  "vat": 949,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "Banan Ekvador, kg",
+      "qty": 0.424,
+      "unit_price": 20890,
+      "line_total": 8857
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "UZ210317220188",
+  "fiscal_receipt_number": "130269",
+  "fiscal_sign": "397022433342",
+  "notes": "Weighed item: 424 g x 20 890 so'm/kg. Receipt also has a promo QR (krzn.uz) at the top; the fiscal QR is at the bottom. Cardholder name blurred."
+}

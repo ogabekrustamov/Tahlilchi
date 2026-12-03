@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "\"AUTODRIVER STUDY\" M.Ch.J.",
+  "tax_id": "305085603",
+  "datetime": "2026-11-27T09:31:11+05:00",
+  "total": 1500000,
+  "vat": 0,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "УСЛУГА ПО ПРОВЕДЕНИЮ ТЕОРЕТИЧЕСКИХ ЭКЗАМЕНОВ",
+      "qty": 1,
+      "unit_price": 1500000,
+      "line_total": 1500000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "YZ231006043577",
+  "fiscal_receipt_number": "37504",
+  "fiscal_sign": "510451924966",
+  "notes": "Driving-school service, VAT-exempt (QQSsiz 0%). Item name is wrapped over two lines on the receipt."
+}

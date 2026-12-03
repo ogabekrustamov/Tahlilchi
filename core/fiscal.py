@@ -22,6 +22,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import httpx
@@ -217,10 +218,35 @@ def status_for(receipt_total: int | None, fiscal_total: int | None) -> FiscalSta
     return FiscalStatus.MISMATCH
 
 
+# ofd.soliq.uz shows a receipt only for about 48 hours after the purchase (checked 03.12.2026).
+PORTAL_RETENTION = timedelta(hours=48)
+
+
+def portal_expired(purchased_at: datetime | None, now: datetime | None = None) -> bool:
+    """True when the purchase time printed on the receipt is older than the portal keeps receipts."""
+    if purchased_at is None:
+        return False
+    if purchased_at.tzinfo is None:
+        purchased_at = purchased_at.replace(tzinfo=timezone(timedelta(hours=5)))
+    return (now or datetime.now(timezone.utc)) - purchased_at > PORTAL_RETENTION
+
+
+def user_fiscal_answer(receipt: Receipt, fiscal: FiscalResult, matches: bool) -> tuple[FiscalResult, list[Flag]]:
+    """The user opened the soliq.uz link and said whether its total matches the receipt."""
+    if matches:
+        return fiscal.model_copy(update={"status": FiscalStatus.VERIFIED, "fiscal_total": receipt.total}), []
+    flag = Flag(type=FlagType.FISCAL, detail={"reason": "mismatch", "user_reported": True,
+                                              "receipt_total": receipt.total})
+    return fiscal.model_copy(update={"status": FiscalStatus.MISMATCH, "fiscal_total": None}), [flag]
+
+
 def fiscal_flags(receipt: Receipt, fiscal: FiscalResult) -> list[Flag]:
     """Flags for a fiscal result. Card slips are not fiscal receipts: no `no_qr` flag."""
     if fiscal.status is FiscalStatus.NO_QR and receipt.receipt_kind != "card_slip":
         return [Flag(type=FlagType.FISCAL, detail={"reason": "no_qr"})]
+    if fiscal.status is FiscalStatus.MISMATCH and fiscal.fiscal_total is None:
+        return [Flag(type=FlagType.FISCAL, detail={"reason": "mismatch", "user_reported": True,
+                                                  "receipt_total": receipt.total})]
     if fiscal.status is FiscalStatus.MISMATCH:
         return [Flag(type=FlagType.FISCAL, detail={
             "reason": "mismatch",
@@ -232,9 +258,12 @@ def fiscal_flags(receipt: Receipt, fiscal: FiscalResult) -> list[Flag]:
 
 
 async def check_fiscal(
-    qr_raw: str | None, receipt: Receipt, *, client: httpx.AsyncClient | None = None
+    qr_raw: str | None, receipt: Receipt, *, client: httpx.AsyncClient | None = None, fetch: bool = True,
 ) -> tuple[FiscalResult, list[Flag]]:
-    """Run the fiscal check for one receipt. Never raises."""
+    """Run the fiscal check for one receipt. Never raises.
+
+    With fetch=False only the portal link is built; the user confirms the total (user_fiscal_answer).
+    """
     if not qr_raw:
         result = FiscalResult(status=FiscalStatus.NO_QR)
         return result, fiscal_flags(receipt, result)
@@ -243,6 +272,9 @@ async def check_fiscal(
     if url is None:
         # A QR that is not a tax portal link (e.g. a shop loyalty code).
         return FiscalResult(status=FiscalStatus.QR_UNVERIFIED), []
+
+    if not fetch:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=url), []
 
     try:
         fetched = await fetch_portal_total(qr_raw, url, client=client)
