@@ -115,3 +115,17 @@ async def test_validation_flags_reach_the_result():
     bad = SAMPLE.model_validate({**SAMPLE.model_dump(), "total": 30000})
     result = await process_receipt(_photo(), 8, repo=MemoryRepository(), client=FakeClient(_response(parsed=bad)), settings=SETTINGS)
     assert any(f.type is FlagType.MATH for f in result.flags)
+
+
+def test_fiscal_link_from_qr_or_printed_fields():
+    from core.models import FiscalStatus
+    from core.pipeline import fiscal_link
+
+    when = datetime(2026, 12, 2, 14, 2, 11)
+    qr = "https://ofd.soliq.uz/check?t=X&r=1&c=2&s=3"
+    assert fiscal_link(qr, SAMPLE, when).url == qr
+    built = fiscal_link("https://krzn.uz/promo", SAMPLE, when)  # promo QR only -> rebuild from printed fields
+    assert built.status is FiscalStatus.QR_UNVERIFIED
+    assert built.url == "https://ofd.soliq.uz/check?t=UZ210317220188&r=130269&c=20261202140211&s=397022433342"
+    bare = SAMPLE.model_copy(update={"fiscal_module": None})
+    assert fiscal_link(None, bare, when).status is FiscalStatus.NO_QR

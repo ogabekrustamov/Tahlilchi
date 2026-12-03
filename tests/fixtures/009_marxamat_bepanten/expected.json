@@ -1,0 +1,22 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "\"MARXAMAT MED PHARM\"",
+  "tax_id": "306447934",
+  "datetime": "2026-12-01T20:30:45+05:00",
+  "total": 80000,
+  "vat": 8571,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "БЕПАНТЕН 5% 30 Г КРЕМ",
+      "qty": 1,
+      "unit_price": 80000,
+      "line_total": 80000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "VG544170006792",
+  "fiscal_receipt_number": "10403",
+  "fiscal_sign": "456129513343",
+  "notes": "Same pharmacy as 006. Cashier name blurred."
+}

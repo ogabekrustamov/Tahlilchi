@@ -44,6 +44,15 @@ class Receipt(BaseModel):
     low_confidence_fields: list[str] = Field(
         description="Names of fields that were unreadable or uncertain"
     )
+    fiscal_module: str | None = Field(
+        description="Fiscal module number as printed after FM / FM ID / FM raqami / TI, e.g. VG544170048028, or null"
+    )
+    fiscal_receipt_number: str | None = Field(
+        description="Receipt number in the fiscal module (Chek raqami / Chek № / RS / #037504), digits only, or null"
+    )
+    fiscal_sign: str | None = Field(
+        description="Fiscal sign as printed after FB / FS / Fiskal belgi / Fiskal imzo, digits only, or null"
+    )
 
 
 class FlagType(StrEnum):

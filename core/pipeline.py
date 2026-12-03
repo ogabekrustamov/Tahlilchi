@@ -17,11 +17,13 @@ from core.config import Settings, get_settings
 from core.db import DatabaseError, Repository, get_repository, image_path_for, parse_purchased_at
 from core.extract import ExtractionStatus, extract_receipt
 from core.fiscal import check_fiscal, fiscal_flags, status_for
-from core.models import CheaperOption, Flag, FlagType, Receipt, ReceiptResult, ResultStatus
+from core.models import (
+    CheaperOption, FiscalResult, FiscalStatus, Flag, FlagType, Receipt, ReceiptResult, ResultStatus,
+)
 from core.normalize import normalize_items
 from core.preprocess import InvalidImageError, prepare_image
 from core.prices import WINDOW, cheaper_option, overcharge_flag, unit_price_for
-from core.qr import decode_qr
+from core.qr import FISCAL_MARKER, build_soliq_url, decode_qr
 from core.validate import TASHKENT, validate
 
 log = logging.getLogger(__name__)
@@ -73,6 +75,21 @@ async def check_prices(
     return product_ids, flags, options[:MAX_CHEAPER_LINES]
 
 
+def fiscal_link(qr_raw: str | None, receipt: Receipt, purchased_at: datetime | None) -> FiscalResult:
+    """Tax-portal link from the QR, or rebuilt from printed fiscal fields.
+
+    F6 (fiscal.py, Person B) fetches this URL and sets verified / mismatch.
+    """
+    if qr_raw and FISCAL_MARKER in qr_raw:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=qr_raw)
+    url = build_soliq_url(receipt.fiscal_module, receipt.fiscal_receipt_number, purchased_at, receipt.fiscal_sign)
+    if url:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED, url=url)
+    if qr_raw:
+        return FiscalResult(status=FiscalStatus.QR_UNVERIFIED)
+    return FiscalResult(status=FiscalStatus.NO_QR)
+
+
 async def process_receipt(
     image_bytes: bytes,
     telegram_id: int,
@@ -99,7 +116,7 @@ async def process_receipt(
         log.info("dedup hit for user=%s hash=%s; no API call", user["id"], prepared.sha256[:12])
         return cached
 
-    qr_raw = await asyncio.to_thread(decode_qr, prepared.jpeg_bytes)
+    qr_raw = await asyncio.to_thread(decode_qr, image_bytes)  # original: more pixels for the QR
 
     outcome = await extract_receipt(prepared.jpeg_bytes, qr_raw, client=client, settings=settings)
     if outcome.status is ExtractionStatus.REFUSED:
@@ -112,7 +129,11 @@ async def process_receipt(
         return ReceiptResult(status=ResultStatus.NOT_RECEIPT, image_hash=prepared.sha256)
 
     flags: list[Flag] = validate(receipt)
-    fiscal, fiscal_flag_list = await check_fiscal(qr_raw, receipt)
+    purchased_at = parse_purchased_at(receipt.datetime)
+    # Fiscal check (F6): use the QR if it is a tax-portal link, otherwise a link
+    # rebuilt from the printed fiscal fields (FM, receipt no., time, fiscal sign).
+    fiscal_qr = fiscal_link(qr_raw, receipt, purchased_at).url or qr_raw
+    fiscal, fiscal_flag_list = await check_fiscal(fiscal_qr, receipt)
     flags += fiscal_flag_list
 
     result = ReceiptResult(
@@ -122,7 +143,7 @@ async def process_receipt(
         fiscal=fiscal,
         qr_raw=qr_raw,
         image_hash=prepared.sha256,
-        purchased_at=parse_purchased_at(receipt.datetime),
+        purchased_at=purchased_at,
     )
 
     product_ids: list[int | None] = []

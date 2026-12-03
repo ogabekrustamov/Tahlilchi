@@ -29,7 +29,7 @@ from core.purchases import link_receipts, suggest_link
 log = logging.getLogger(__name__)
 router = Router(name="photo")
 
-IMAGE_MIME_TYPES = {"image/jpeg", "image/png"}
+IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/heic", "image/heif"}
 MAX_FILE_BYTES = 20 * 1024 * 1024  # Bot API download limit
 DOWNLOAD_TIMEOUT_S = 30
 PROCESS_TIMEOUT_S = 120  # whole pipeline; each external call has its own shorter timeout

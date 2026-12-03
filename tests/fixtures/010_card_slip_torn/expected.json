@@ -1,0 +1,15 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": null,
+  "tax_id": null,
+  "datetime": null,
+  "total": 50000,
+  "vat": 5357,
+  "payment_method": "card",
+  "items": [],
+  "has_qr": true,
+  "fiscal_module": null,
+  "fiscal_receipt_number": null,
+  "fiscal_sign": null,
+  "notes": "Only the bottom half (card part + total + QR); store and items are torn off and the date is too faded to read. Good test that the model returns nulls instead of guessing. Cardholder name blurred."
+}

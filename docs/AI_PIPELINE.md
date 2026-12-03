@@ -24,7 +24,7 @@ Entry point: `core/pipeline.py: process_receipt(image_bytes, telegram_id) -> Rec
 | --- | --- | --- | --- |
 | 1 | `core/preprocess.py` | Fixes phone rotation from EXIF, shrinks to max 1,500 px, re-saves as JPEG quality 85, computes SHA-256 of the original bytes | Pillow |
 | 2 | `core/db.py` | If this user already sent the identical photo, returns the stored result: no second API call | Supabase / in-memory |
-| 3 | `core/qr.py` | Reads the fiscal QR: pyzbar, then pyzbar on a contrast-boosted black/white copy, then OpenCV's QR detector | pyzbar (zbar), OpenCV, NumPy |
+| 3 | `core/qr.py` | Reads the fiscal QR from the original photo at several sizes: pyzbar, then pyzbar on a contrast-boosted black/white copy, then OpenCV. Prefers the `soliq.uz` QR over store promo QRs. If no QR can be read, rebuilds the tax-portal link from the printed FM number, receipt number, date and fiscal sign | pyzbar (zbar), OpenCV, NumPy |
 | 4 | `core/extract.py` | One vision call: image + QR text → structured receipt | Claude API, `claude-sonnet-5-5` |
 | 5 | `core/validate.py` | Rule checks that produce flags; never changes numbers | Pure Python |
 | 6 | `core/normalize.py` | All item names of a receipt in one call → generic product (`sut`, `non`, ...) with unit and pack size | Claude API, `claude-haiku-5-5` |
@@ -52,7 +52,7 @@ Model names come from `.env` (`EXTRACT_MODEL`, `NORMALIZE_MODEL`), so they can b
 
 **Structured outputs.** For extraction and normalization we pass a pydantic model as the output format (`client.beta.messages.parse(..., output_format=Receipt)`). The API is constrained to return JSON that matches the schema, and the SDK validates it into a Python object. No regex parsing of free text.
 
-**The extraction schema** (`core/models.py: Receipt`, spec section 6): `is_receipt`, `receipt_kind` (cashier / fiscal / card_slip / other), `store_name`, `store_name_latin`, `tax_id`, `datetime`, `items[]` (name, qty, unit_price, line_total), `vat`, `total`, `payment_method`, `language`, `low_confidence_fields`.
+**The extraction schema** (`core/models.py: Receipt`, spec section 6): `is_receipt`, `receipt_kind` (cashier / fiscal / card_slip / other), `store_name`, `store_name_latin`, `tax_id`, `datetime`, `items[]` (name, qty, unit_price, line_total), `vat`, `total`, `payment_method`, `language`, `low_confidence_fields`, plus `fiscal_module`, `fiscal_receipt_number`, `fiscal_sign` (added after testing real receipts, used to rebuild the tax-portal link when the QR is unreadable).
 
 **Prompt rules** (system prompt in `core/extract.py`): keep names as printed; all money is integer so'm ("125 000,00" = 125000); never invent a value, use null and list the field in `low_confidence_fields`; date in ISO 8601 Tashkent time; report the printed total even if the QR has one (comparison is done in code, not by the model).
 
@@ -89,7 +89,7 @@ Model names come from `.env` (`EXTRACT_MODEL`, `NORMALIZE_MODEL`), so they can b
 | --- | --- | --- |
 | Lines vs total | Sum of line totals differs from the total by more than 1% or more than 500 so'm | `math` |
 | Each line | qty × unit price differs from the line total by more than 1% | `math` (with item index) |
-| VAT | Uzbekistan VAT is 12% included in the price, so VAT ≈ total × 12 / 112; flag if off by more than 2% | `vat` |
+| VAT | Uzbekistan VAT is 12% included in the price, so VAT ≈ total × 12 / 112; flag if off by more than 2%. VAT 0 ("QQS siz", exempt) and 6% (seen on a service receipt) are accepted | `vat` |
 | Date | In the future, more than 1 year old, or unreadable | `low_confidence` |
 | Unreadable fields | Every field the model listed in `low_confidence_fields` | `low_confidence` |
 
@@ -150,7 +150,8 @@ python -m bot.main                  # run the bot
 ## 7. What is tested and what is not yet
 
 - **Unit tests** (`pytest`) cover every rule above with passing and failing cases, using fake Claude clients, so they run without keys or network.
-- **Not yet measured:** extraction accuracy on real receipts (needs the 15 labeled fixtures and an API key), QR decoding on real fiscal QRs (tests use generated QR images), and the soliq.uz fiscal check (Person B, after the QR format check).
+- **Real receipts:** 15 labeled photos of 11 receipts in `tests/fixtures/`. QR decoding works on 8 of 15 photos; with the rebuilt link, 13 of 15 have a tax-portal URL. Validation raises no false flags on any of them.
+- **Not yet measured:** extraction accuracy (needs an API key: `python -m tests.eval_accuracy`), and the soliq.uz page check (Person B).
 
 ## 8. Questions judges may ask
 
