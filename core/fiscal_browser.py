@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -30,7 +31,7 @@ from core.fiscal_compare import PortalReceipt, parse_portal_json
 
 log = logging.getLogger(__name__)
 
-PAGE_TIMEOUT_S = 15.0
+PAGE_TIMEOUT_S = 30.0
 SETTLE_MS = 1500          # extra wait after the receipt data arrived, for rendering
 API_MARKER = "soliq.uz/api"
 
@@ -74,27 +75,28 @@ def _is_receipt_api(response: Any) -> bool:
 async def render_page(url: str) -> tuple[str, list[Any]]:
     """Open the page like a browser; return (rendered HTML, JSON the page loaded from the portal).
 
-    We wait for the page's own receipt request instead of "network idle": the page also
-    loads a Yandex map that keeps the network busy. Maps, images and fonts are skipped.
+    We don't wait for the page "load" events: the page pulls a large script bundle and a
+    Yandex map, which can take long. We start navigation and wait only for the page's own
+    receipt request. Only the Yandex map requests are skipped.
     """
     browser = await _get_browser()
     context = await browser.new_context(locale="uz-UZ")
+    await context.route(re.compile(r"yandex\.(ru|net|com)"), lambda route: route.abort())
     page = await context.new_page()
-
-    async def skip_heavy(route: Any) -> None:
-        req = route.request
-        if req.resource_type in ("image", "media", "font") or "yandex" in req.url:
-            await route.abort()
-        else:
-            await route.continue_()
-
-    await page.route("**/*", skip_heavy)
     loaded: list[Any] = []
+    started = time.monotonic()
     try:
-        async with page.expect_response(_is_receipt_api, timeout=PAGE_TIMEOUT_S * 1000) as info:
-            await page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_S * 1000)
+        waiter = asyncio.ensure_future(page.wait_for_event(
+            "response", predicate=_is_receipt_api, timeout=PAGE_TIMEOUT_S * 1000))
         try:
-            loaded.append(await (await info.value).json())
+            await page.goto(url, wait_until="commit", timeout=PAGE_TIMEOUT_S * 1000)
+        except Exception:
+            waiter.cancel()
+            raise
+        response = await waiter
+        log.info("soliq.uz receipt data after %.1f s", time.monotonic() - started)
+        try:
+            loaded.append(await response.json())
         except Exception:
             log.info("soliq.uz receipt response was not JSON")
         await page.wait_for_timeout(SETTLE_MS)   # let the page render, for the HTML fallback
@@ -144,7 +146,10 @@ async def _debug(raw: str) -> None:
     from urllib.parse import urlsplit
 
     assert _host_allowed(urlsplit(url).hostname)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    started = time.monotonic()
     html, loaded = await render_page(url)
+    print(f"PAGE DATA RECEIVED IN {time.monotonic() - started:.1f} s")
     from bs4 import BeautifulSoup
 
     text = BeautifulSoup(html, "html.parser").get_text("\n", strip=True)
