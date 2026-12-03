@@ -48,7 +48,7 @@ Status of each step:
 | Fiscal check | F6 | ✅ `core/fiscal.py` (parser to confirm on real receipts, see below) |
 | Normalization, overcharge | F7 | ✅ core, works on seed prices |
 | Reply card and buttons | F8 | ✅ Confirm, Edit total, Complaint, Delete, soliq.uz link, cheaper stores |
-| Complaint draft | F9 | ✅ core + Complaint button (contacts to confirm, C9) |
+| Complaint draft | F9 | ✅ core + Complaint button with official contacts (C9, checked 03.12.2026) |
 | `/stats`, `/narx`, `/delete`, `/help`, `/dashboard` | F10 | ✅ |
 | Dashboard | F11 | M2 to M4 |
 | Seed data | F12 | ✅ 103 prices, 20 products, 6 chains (narxtahlil.uz, 25.11.2026) |
