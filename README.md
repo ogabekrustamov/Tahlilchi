@@ -166,6 +166,7 @@ The dashboard uses the anon key and can read only these:
 | `v_prices_by_store` | Page 1 "Prices" | product_id, canonical_name, unit, unit_size, category, store_id, store_name, median_unit_price, observations, last_seen (30 days) |
 | `v_flags_by_store` | Page 2 "Flags" chart | store_name, type, flag_count (includes `cross_check`) |
 | `v_recent_flags` | Page 2 recent list | created_at, type, check_name, store_name (last 50, no user data) |
+| `dashboard_my_receipt(p_token, p_receipt_id)` RPC | Receipt detail page | one receipt with image_path, fiscal fields for the soliq.uz link, items, flags; `null` unless the token's user owns it |
 | `dashboard_my_receipts(p_token)` RPC | Page 3 "My receipts" | `{receipts: [...with purchase_id, cross_check_status, fiscal_total, vat, items, flags], purchase_flags: [...], monthly: [{month, category, amount}]}`; `null` for a bad or expired token |
 
 `/dashboard` sends `{DASHBOARD_URL}/me?t=<token>`. Call it from the page with `supabase.rpc('dashboard_my_receipts', { p_token: t })`.

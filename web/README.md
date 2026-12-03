@@ -7,6 +7,7 @@ Next.js 15 (App Router) + Supabase anon key. Uzbek UI. Three pages (F11):
 | Umumiy (Home) | `/` | `v_public_stats`: receipts checked, receipts with problems, soliq.uz matches and differences, missing fiscal receipts, overcharges; how it works; "Open the bot" button (`NEXT_PUBLIC_BOT_URL`) |
 | Narxlar (Prices) | `/prices` | `v_prices_by_store`: products x stores, median unit price for 30 days, search, cheapest store highlighted, price spread |
 | Ogohlantirishlar (Flags) | `/flags` | `v_flags_by_store` (stacked bars by flag type, top 10 stores) and `v_recent_flags` (last 50, no user data) |
+| Chek (Receipt detail) | `/me/<id>?t=<token>` | `dashboard_my_receipt(p_token, p_receipt_id)` RPC: photo (10-minute signed URL), soliq.uz link or "expired after 48 h", total/VAT/payment, problems, items |
 | Mening cheklarim (My receipts) | `/me?t=<token>` | `dashboard_my_receipts(p_token)` RPC: summary tiles, receipts grouped by purchase with readable problem details (incl. soliq.uz differences) and items, monthly spending by category |
 
 The anon key can only read the four views and call the RPC (see `db/schema.sql`). `/me` is
@@ -26,6 +27,7 @@ npm run dev                      # http://localhost:3000
 
 1. Import the GitHub repo in Vercel and set **Root Directory** to `web`.
 2. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase: Project Settings > API) and optionally `NEXT_PUBLIC_BOT_URL` (your bot's t.me link).
+   To show receipt photos, also add `SUPABASE_SERVICE_KEY` (server-only, no `NEXT_PUBLIC_` prefix: it never reaches the browser). The server uses it only to sign a 10-minute photo link after the token check passed.
 3. Deploy, then set the bot's `DASHBOARD_URL` to the Vercel URL (no trailing slash) so `/dashboard` links to `<url>/me?t=...`.
 
 Prices and flags are cached for 60 seconds.

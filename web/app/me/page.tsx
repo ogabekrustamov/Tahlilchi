@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Nav from "@/components/Nav";
 import StackedBars, { Legend } from "@/components/StackedBars";
 import {
@@ -37,7 +38,7 @@ function groupByPurchase(receipts: MyReceipt[]): Group[] {
   return groups;
 }
 
-function ReceiptRow({ r }: { r: MyReceipt }) {
+function ReceiptRow({ r, token }: { r: MyReceipt; token: string }) {
   const items = r.items ?? [];
   const problems = r.flags.map((f) => describeFlag(f.type, f.detail));
   return (
@@ -52,6 +53,7 @@ function ReceiptRow({ r }: { r: MyReceipt }) {
         </span>
         <strong>{money(r.total)}</strong>
       </div>
+      <Link href={`/me/${r.id}?t=${encodeURIComponent(token)}`} style={{ fontSize: 14 }}>Batafsil: rasm, soliq.uz, mahsulotlar →</Link>
       {problems.some((p) => p.length) ? (
         <ul className="problems">
           {problems.flatMap((lines, i) => lines.map((line, j) => (
@@ -165,7 +167,7 @@ export default async function MyReceiptsPage({ searchParams }: { searchParams: P
                 </p>
               ) : null}
               {g.receipts.map((r) => (
-                <ReceiptRow key={r.id} r={r} />
+                <ReceiptRow key={r.id} r={r} token={token} />
               ))}
               {g.purchaseId !== null && crossFlags > 0 ? (
                 <ul className="problems">

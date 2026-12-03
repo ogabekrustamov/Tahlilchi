@@ -278,6 +278,68 @@ $$;
 revoke all on function dashboard_my_receipts(text) from public;
 grant execute on function dashboard_my_receipts(text) to anon;
 
+-- One receipt for the detail page (F11 page 3). Same token check; null if the token is bad,
+-- expired, or the receipt belongs to someone else. The web server turns image_path into a
+-- short-lived signed URL with the service key (the bucket stays private).
+create or replace function dashboard_my_receipt(p_token text, p_receipt_id bigint)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_user bigint;
+begin
+  select user_id into v_user from dashboard_tokens where token = p_token and expires_at > now();
+  if v_user is null then
+    return null;
+  end if;
+
+  return (
+    select jsonb_build_object(
+      'id', r.id,
+      'purchase_id', r.purchase_id,
+      'receipt_kind', r.receipt_kind,
+      'store_name', coalesce(s.name_latin, s.name),
+      'store_tax_id', s.tax_id,
+      'purchased_at', r.purchased_at,
+      'created_at', r.created_at,
+      'total', r.total,
+      'vat', r.vat,
+      'payment_method', r.payment_method,
+      'fiscal_status', r.fiscal_status,
+      'fiscal_total', r.fiscal_total,
+      'qr_raw', r.qr_raw,
+      'fiscal_module', r.raw_json ->> 'fiscal_module',
+      'fiscal_receipt_number', r.raw_json ->> 'fiscal_receipt_number',
+      'fiscal_sign', r.raw_json ->> 'fiscal_sign',
+      'image_path', r.image_path,
+      'items', coalesce((
+        select jsonb_agg(jsonb_build_object('name', ri.name_raw, 'qty', ri.qty,
+                                            'unit_price', ri.unit_price, 'line_total', ri.line_total)
+                         order by ri.id)
+        from receipt_items ri where ri.receipt_id = r.id
+      ), '[]'::jsonb),
+      'flags', coalesce((
+        select jsonb_agg(jsonb_build_object('type', f.type, 'detail', f.detail))
+        from flags f where f.receipt_id = r.id and f.type <> 'low_confidence'
+      ), '[]'::jsonb),
+      'purchase_flags', coalesce((
+        select jsonb_agg(f.detail) from flags f
+        where r.purchase_id is not null and f.purchase_id = r.purchase_id and f.type = 'cross_check'
+      ), '[]'::jsonb)
+    )
+    from receipts r
+    left join stores s on s.id = r.store_id
+    where r.id = p_receipt_id and r.user_id = v_user
+  );
+end;
+$$;
+
+revoke all on function dashboard_my_receipt(text, bigint) from public;
+grant execute on function dashboard_my_receipt(text, bigint) to anon;
+
 -- Private bucket for receipt photos ({telegram_id}/{image_hash}.jpg).
 insert into storage.buckets (id, name, public)
 values ('receipts', 'receipts', false)
