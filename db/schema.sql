@@ -179,6 +179,22 @@ where f.type <> 'low_confidence'
 order by f.created_at desc
 limit 50;
 
+-- Headline numbers for the dashboard home page (counts only, no user data).
+create or replace view v_public_stats as
+select
+  (select count(*) from receipts) as receipts_checked,
+  (select count(distinct f.receipt_id) from flags f
+     where f.receipt_id is not null and f.type <> 'low_confidence') as receipts_with_problems,
+  (select count(*) from receipts where fiscal_status = 'verified') as fiscal_verified,
+  (select count(*) from receipts where fiscal_status = 'mismatch') as fiscal_mismatch,
+  (select count(*) from receipts where fiscal_status = 'no_qr') as fiscal_no_qr,
+  (select count(*) from flags where type = 'overcharge') as overcharges,
+  (select count(distinct store_id) from price_observations
+     where observed_at > now() - interval '30 days') as stores_with_prices,
+  (select count(distinct product_id) from price_observations
+     where observed_at > now() - interval '30 days') as products_with_prices;
+
+grant select on v_public_stats to anon;
 grant select on v_prices_by_store to anon;
 grant select on v_flags_by_store to anon;
 grant select on v_recent_flags to anon;
@@ -214,6 +230,14 @@ begin
         'purchased_at', coalesce(r.purchased_at, r.created_at),
         'total', r.total,
         'fiscal_status', r.fiscal_status,
+        'fiscal_total', r.fiscal_total,
+        'vat', r.vat,
+        'items', coalesce((
+          select jsonb_agg(jsonb_build_object('name', ri.name_raw, 'qty', ri.qty,
+                                              'unit_price', ri.unit_price, 'line_total', ri.line_total)
+                           order by ri.id)
+          from receipt_items ri where ri.receipt_id = r.id
+        ), '[]'::jsonb),
         'flags', coalesce((
           select jsonb_agg(jsonb_build_object('type', f.type, 'detail', f.detail))
           from flags f

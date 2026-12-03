@@ -3,6 +3,7 @@ import StackedBars, { Legend } from "@/components/StackedBars";
 import {
   CATEGORY_COLORS, CATEGORY_LABELS, FISCAL_LABELS, FLAG_LABELS, dateTime, money,
 } from "@/lib/format";
+import { describeFlag } from "@/lib/flags";
 import { getSupabase, type MyData, type MyReceipt } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,46 @@ function groupByPurchase(receipts: MyReceipt[]): Group[] {
     g.receipts.push(r);
   }
   return groups;
+}
+
+function ReceiptRow({ r }: { r: MyReceipt }) {
+  const items = r.items ?? [];
+  const problems = r.flags.map((f) => describeFlag(f.type, f.detail));
+  return (
+    <div style={{ borderTop: "1px solid var(--border)", padding: "8px 0" }}>
+      <div className="receipt" style={{ borderTop: "none", padding: 0 }}>
+        <span>
+          {KIND_LABELS[r.receipt_kind ?? "other"] ?? "Chek"}
+          {r.fiscal_status ? <span className="muted"> · {FISCAL_LABELS[r.fiscal_status] ?? r.fiscal_status}</span> : null}{" "}
+          {r.flags.map((f, i) => (
+            <span key={i} className="pill bad" style={{ marginLeft: 4 }}>{FLAG_LABELS[f.type] ?? f.type}</span>
+          ))}
+        </span>
+        <strong>{money(r.total)}</strong>
+      </div>
+      {problems.some((p) => p.length) ? (
+        <ul className="problems">
+          {problems.flatMap((lines, i) => lines.map((line, j) => (
+            <li key={`${i}-${j}`} className={line.startsWith("– ") ? "sub" : undefined}>{line}</li>
+          )))}
+        </ul>
+      ) : null}
+      {items.length ? (
+        <details className="receipt-more">
+          <summary>{items.length} ta mahsulot</summary>
+          <table className="items"><tbody>
+            {items.map((it, i) => (
+              <tr key={i}>
+                <td>{it.name}{it.qty !== null && Number(it.qty) !== 1 ? <span className="muted"> × {Number(it.qty)}</span> : null}</td>
+                <td>{money(it.line_total)}</td>
+              </tr>
+            ))}
+            {r.vat ? <tr><td className="muted">shu jumladan QQS</td><td className="muted">{money(r.vat)}</td></tr> : null}
+          </tbody></table>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 function Message({ text }: { text: string }) {
@@ -74,11 +115,23 @@ export default async function MyReceiptsPage({ searchParams }: { searchParams: P
     return { label: month, segments, display: money(segments.reduce((s, x) => s + x.value, 0)) };
   });
 
+  const thisMonth = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tashkent" }).slice(0, 7);
+  const monthSpent = my.monthly.filter((m) => m.month === thisMonth).reduce((s, m) => s + Number(m.amount), 0);
+  const withProblems = my.receipts.filter((r) => r.flags.length > 0).length + my.purchase_flags.length;
+  const verified = my.receipts.filter((r) => r.fiscal_status === "verified").length;
+
   return (
     <>
       <Nav active="/me" />
       <h1>Mening cheklarim</h1>
       <p className="lead">Faqat sizga ko‘rinadi. Havola 24 soat amal qiladi.</p>
+
+      <div className="tiles">
+        <div className="tile"><div className="num">{money(monthSpent)}</div><div className="lbl">shu oy sarflandi</div></div>
+        <div className="tile"><div className="num">{my.receipts.length}</div><div className="lbl">chek</div></div>
+        <div className="tile accent"><div className="num">{verified}</div><div className="lbl">soliq.uz bilan mos</div></div>
+        <div className="tile warn"><div className="num">{withProblems}</div><div className="lbl">muammo topildi</div></div>
+      </div>
 
       <h2>Oylik xarajat</h2>
       {monthRows.length === 0 ? (
@@ -112,17 +165,14 @@ export default async function MyReceiptsPage({ searchParams }: { searchParams: P
                 </p>
               ) : null}
               {g.receipts.map((r) => (
-                <div className="receipt" key={r.id}>
-                  <span>
-                    {KIND_LABELS[r.receipt_kind ?? "other"] ?? "Chek"}
-                    {r.fiscal_status ? <span className="muted"> · {FISCAL_LABELS[r.fiscal_status] ?? r.fiscal_status}</span> : null}{" "}
-                    {r.flags.map((f, i) => (
-                      <span key={i} className="pill bad" style={{ marginLeft: 4 }}>{FLAG_LABELS[f.type] ?? f.type}</span>
-                    ))}
-                  </span>
-                  <strong>{money(r.total)}</strong>
-                </div>
+                <ReceiptRow key={r.id} r={r} />
               ))}
+              {g.purchaseId !== null && crossFlags > 0 ? (
+                <ul className="problems">
+                  {my.purchase_flags.filter((f) => f.purchase_id === g.purchaseId)
+                    .flatMap((f, i) => describeFlag("cross_check", f.detail).map((line, j) => <li key={`${i}-${j}`}>{line}</li>))}
+                </ul>
+              ) : null}
             </div>
           );
         })
