@@ -117,5 +117,14 @@
   "fd_item_qty": "{name}: miqdor chekda {receipt}, soliq.uz da {portal}",
   "fd_item_total": "{name}: summa chekda {receipt}, soliq.uz da {portal}",
   "fd_item_missing": "{name} ({receipt}) soliq.uz da yo'q: fiskallashtirilmagan",
-  "fd_item_extra": "soliq.uz da ortiqcha: {name} ({portal})"
+  "fd_item_extra": "soliq.uz da ortiqcha: {name} ({portal})",
+  "menu_narx": "🔎 Narxni solishtirish",
+  "menu_stats": "📊 Xarajatlarim",
+  "menu_dashboard": "🌐 Cheklarim (veb)",
+  "menu_help": "❓ Yordam",
+  "menu_language": "🌍 Til",
+  "menu_delete": "🗑 Ma'lumotlarimni o'chirish",
+  "menu_placeholder": "Chek rasmini yuboring yoki tugmani bosing",
+  "narx_ask": "Qaysi mahsulot? Nomini yozing, masalan: sut, shakar, banan.",
+  "menu_ready": "Chek rasmini yuboring. Boshqa amallar pastdagi tugmalarda."
 }

@@ -7,9 +7,10 @@ import secrets
 from datetime import datetime, timedelta
 from html import escape
 
-from aiogram import Router
-from aiogram.filters import Command, CommandObject
+from aiogram import F, Router
+from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
@@ -18,6 +19,7 @@ from bot.handlers.common import user_language
 from bot.i18n import t
 from bot.keyboards import DeleteMeCb, delete_me_keyboard
 from bot.linking import pending_links
+from bot.menu import button_texts
 from core.config import get_settings
 from core.db import DatabaseError, get_repository
 from core.prices import WINDOW
@@ -65,13 +67,54 @@ async def cmd_stats(message: Message) -> None:
     await message.answer("\n".join(lines))
 
 
-@router.message(Command("narx"))
-async def cmd_narx(message: Message, command: CommandObject) -> None:
+class NarxQuery(StatesGroup):
+    waiting = State()
+
+
+# --- menu buttons (bot/menu.py): same actions as the commands ---------------------
+
+@router.message(F.text.in_(button_texts("menu_stats")))
+async def btn_stats(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await cmd_stats(message)
+
+
+@router.message(F.text.in_(button_texts("menu_narx")))
+async def btn_narx(message: Message, state: FSMContext) -> None:
     lang = await user_language(message.from_user.id)
+    await state.set_state(NarxQuery.waiting)
+    await message.answer(t(lang, "narx_ask"))
+
+
+@router.message(F.text.in_(button_texts("menu_dashboard")))
+async def btn_dashboard(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await cmd_dashboard(message)
+
+
+@router.message(F.text.in_(button_texts("menu_delete")))
+async def btn_delete(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await cmd_delete(message)
+
+
+@router.message(StateFilter(NarxQuery.waiting), F.text & ~F.text.startswith("/"))
+async def on_narx_query(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await send_prices(message, message.text.strip())
+
+
+@router.message(Command("narx"))
+async def cmd_narx(message: Message, command: CommandObject, state: FSMContext) -> None:
     query = (command.args or "").strip()
     if not query:
-        await message.answer(t(lang, "narx_usage"))
+        await btn_narx(message, state)   # ask for the product name
         return
+    await send_prices(message, query)
+
+
+async def send_prices(message: Message, query: str) -> None:
+    lang = await user_language(message.from_user.id)
     repo = get_repository()
     try:
         products = match_products(await repo.list_products(), query)

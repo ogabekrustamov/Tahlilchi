@@ -21,6 +21,7 @@ from bot.handlers.common import db_user_id, send_crosscheck, user_language
 from bot.i18n import t
 from bot.keyboards import link_keyboard, receipt_keyboard
 from bot.linking import albums, pending_links
+from bot.menu import main_menu
 from core.config import get_settings
 from core.db import DatabaseError, get_repository
 from core.fiscal_browser import check_portal
@@ -205,4 +206,4 @@ async def on_document(message: Message, bot: Bot) -> None:
 @router.message(F.text & ~F.text.startswith("/"))
 async def on_text(message: Message) -> None:
     lang = await user_language(message.from_user.id)
-    await message.answer(t(lang, "send_photo"))
+    await message.answer(t(lang, "send_photo"), reply_markup=main_menu(lang))

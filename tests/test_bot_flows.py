@@ -226,13 +226,38 @@ async def test_narx_lists_cheapest_stores(repo):
         await repo.add_price_observations([{"product_id": milk, "store_id": 100 + n, "unit_price": price,
                                             "observed_at": datetime.now(TASHKENT), "source": "seed"}])
     chat = Chat()
-    await commands.cmd_narx(chat.message(), SimpleNamespace(args="Сут"))
+    await commands.cmd_narx(chat.message(), SimpleNamespace(args="Сут"), state())
     text = chat.texts()[-1]
     assert "sut (1 l)" in text
     assert text.index("Store 2") < text.index("Store 3") < text.index("Store 1")
 
-    await commands.cmd_narx(chat.message(), SimpleNamespace(args="xyzxyz"))
+    await commands.cmd_narx(chat.message(), SimpleNamespace(args="xyzxyz"), state())
     assert "No prices found" in chat.texts()[-1]
+
+
+
+async def test_narx_button_asks_then_answers(repo):
+    await make_user(repo)
+    milk = await repo.get_or_create_product(MILK)
+    repo.stores[101] = {"id": 101, "name": "Store 1", "name_latin": None, "tax_id": None}
+    await repo.add_price_observations([{"product_id": milk, "store_id": 101, "unit_price": 12000,
+                                        "observed_at": datetime.now(TASHKENT), "source": "seed"}])
+    chat, fsm = Chat(), state()
+    await commands.btn_narx(chat.message(), fsm)
+    assert "Which product?" in chat.texts()[-1]
+    assert await fsm.get_state() == commands.NarxQuery.waiting.state
+    await commands.on_narx_query(chat.message(text="sut"), fsm)
+    assert "Store 1" in chat.texts()[-1] and await fsm.get_state() is None
+
+
+def test_menu_has_every_action_in_every_language():
+    from bot.i18n import LANGUAGES
+    from bot.menu import MENU_ROWS, all_button_texts, main_menu
+
+    keys = [k for row in MENU_ROWS for k in row]
+    assert len(all_button_texts()) == len(keys) * len(LANGUAGES)   # no missing or shared labels
+    for lang in LANGUAGES:
+        assert len([b for row in main_menu(lang).keyboard for b in row]) == len(keys)
 
 
 async def test_delete_command_removes_user_data(repo):
