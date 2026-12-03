@@ -29,3 +29,7 @@ The eval only needs `total`, `datetime` and `items`, but label everything you ca
 
 Remove personal data (card numbers, names) from photos before committing.
 Target: 15+ receipts for M1, mixed scripts (Latin, Cyrillic, Russian) and stores.
+
+## Current set
+
+15 photos of 11 different receipts (4 are second photos of the same receipt, to test lighting and rotation): driving school services, ERA, XALQ RETAIL, Korzinka (weighed banana, 2 x noodles), Marxamat pharmacy (2), Best Market (4 items), and a torn bottom half with only the total. Cardholder and cashier names are blurred. `notes` in each `expected.json` explains anything unusual.

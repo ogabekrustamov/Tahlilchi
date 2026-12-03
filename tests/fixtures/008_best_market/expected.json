@@ -1,0 +1,40 @@
+{
+  "receipt_kind": "fiscal",
+  "store_name": "BEST MARKET",
+  "tax_id": null,
+  "datetime": "2026-12-01T20:18:48+05:00",
+  "total": 35500,
+  "vat": 3804,
+  "payment_method": "card",
+  "items": [
+    {
+      "name": "Coca Cola # без сахара 0,5л",
+      "qty": 1,
+      "unit_price": 7000,
+      "line_total": 7000
+    },
+    {
+      "name": "Coca Cola # classik 0.5л",
+      "qty": 1,
+      "unit_price": 7000,
+      "line_total": 7000
+    },
+    {
+      "name": "сушки, ermak, 100г",
+      "qty": 1,
+      "unit_price": 7500,
+      "line_total": 7500
+    },
+    {
+      "name": "курт, ermak, био 60 гр",
+      "qty": 1,
+      "unit_price": 14000,
+      "line_total": 14000
+    }
+  ],
+  "has_qr": true,
+  "fiscal_module": "VG544170034357",
+  "fiscal_receipt_number": "63500",
+  "fiscal_sign": "504372416524",
+  "notes": "RAHMATJON OTA BUSINESS. No STIR printed. Quantity not printed (assumed 1). The second number per line (750, 804, 1 500) is the line's VAT, not a quantity. Time from DT field 20261201201848."
+}

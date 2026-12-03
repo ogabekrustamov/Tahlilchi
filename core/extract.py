@@ -38,6 +38,18 @@ Rules:
 - receipt_kind: "fiscal" if it is the fiscal receipt with the tax-portal QR/fiscal sign, "card_slip" for a bank terminal slip (usually total only, no items), "cashier" for an ordinary store receipt, "other" otherwise.
 - If QR data is provided and contains a total, still report what is printed on the receipt; the comparison happens later in code.
 - If the image is not a shop receipt, set is_receipt to false, items to [] and the other fields to null where allowed.
+
+Reading Uzbek receipts (learned from real receipts):
+- The total is the amount actually charged: JAMI, To'lov uchun (jami), TO'LOV UCHUN, ИТОГО, Итого к оплате. If a discount (CHEGIRMA / скидка) is printed separately, still report the charged total; do not subtract it yourself.
+- Number formats: "11 000,00", "35'500", "=19580", "1500000.00", "20,890" (comma as thousands separator in a unit price) are all whole so'm.
+- Weighed goods: "424g*20,890 = 8 857,00" means qty 0.424 (kg), unit_price 20890 (per kg), line_total 8857.
+- Numbers after "QQS", "Shu jumladan QQS", "sh.zh. QQS" or a second number under a line price are VAT amounts, never quantities or prices. If no quantity is printed, qty is 1.
+- vat is the receipt's total VAT (QQS JAMI / Jami QQS / Shu jumladan QQS / QQS qiymati); "QQS siz" or "QQSsiz" means 0.
+- Ignore promotions, advertising text, cashback notes and the bank card-terminal section (card number, RRN, terminal); they are not items. Item names may be cut off or wrapped onto two lines: join wrapped lines, keep cut names as printed.
+- Dates appear as 27-11-26, 01.12.26, 17-11-2026 15:04:58, 2026-12-02 14:02:07 or a DT field 20261201201848 (YYYYMMDDhhmmss). Day comes before month.
+- tax_id: the number after STIR, Stir, STIR/JSHSHR or ИНН.
+- payment_method: card for Plastik karta, BANK, Naqdsiz, БЕЗНАЛИЧНЫ, PL.KARTA, Uzcard, Humo; cash for Naqd with a non-zero amount.
+- If the top of the receipt is torn off, set store fields to null; never guess a store from the layout.
 """
 
 

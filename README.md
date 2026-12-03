@@ -123,26 +123,26 @@ Measured with `tests/eval_accuracy.py` on the labeled fixtures. Target: at least
 
 | Date | Model | Effort | Receipts | Correct total | Correct date | Correct item count | Cost per receipt |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| _tbd_ | claude-sonnet-5-5 | low | | | | | |
+| _run `python -m tests.eval_accuracy` with your key_ | claude-sonnet-5-5 | low | 15 | | | | |
 
 ## Fiscal QR format (F6 findings)
 
-**To fill in on Day 1 (B6, Bot + Web):** scan 5 to 10 real receipts and record what the QR contains and what the tax portal page shows. The code in `core/fiscal.py` currently assumes the following; change it if the findings differ.
+Checked on 11 real receipts (15 photos in `tests/fixtures/`). The fiscal QR is a **URL to the tax portal**:
 
-| Question | Assumed in code | Found on real receipts |
-| --- | --- | --- |
-| What the QR contains | URL `https://ofd.soliq.uz/check?t=<terminal>&r=<receipt no>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>`; a bare `t=…&r=…&c=…&s=…` string is turned into that URL | |
-| Host | any `*.soliq.uz` (other hosts are never fetched) | |
-| Is the total in plain HTML? | yes, next to a label like "Jami to'lov" / "Итого" (VAT rows are skipped) | |
-| If the page needs JavaScript | status `qr_unverified` + "Open on soliq.uz" button | |
+```text
+https://ofd.soliq.uz/check?t=<FM number>&r=<receipt number>&c=<YYYYMMDDhhmmss>&s=<fiscal sign>
+```
 
-| # | Store | QR content (shape only, no full fiscal sign) | Page readable without JS? | Total on page = printed total? |
-| --- | --- | --- | --- | --- |
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| Receipt | `t` (FM) | `r` | `c` (date/time) | `s` (fiscal sign) | Decoded |
+| --- | --- | --- | --- | --- | --- |
+| AUTODRIVER STUDY | YZ231006043577 | 37504 | 20261127093111 | 510451924966 | yes |
+| ERA | VG544170048028 | 3072 | 20261123131443 | 649854451006 | yes |
+| XALQ RETAIL | LG420211614936 | 109679 | 20261125221220 | 105621157306 | yes in the sideways photo; no in the photo where the QR is torn |
+| Korzinka (2 receipts) | UZ210317220188 | 130268, 130269 | 20261202140144, 20261202140211 | 405713739911, 397022433342 | yes (a promo QR sits above it; we prefer the soliq.uz one) |
+
+- The FM number, receipt number, date and fiscal sign in the URL match what is printed on the receipt (FM / TI, Chek raqami / # / RS, date, FB / FS / Fiskal belgi). When the QR can't be read, `core/qr.py: build_soliq_url` rebuilds the same link from those printed fields, which the model extracts.
+- QR decoding works on 8 of 15 photos. Failures are curled or shadowed paper and one torn QR. With the rebuilt link, 13 of 15 have a portal URL.
+- VAT seen: 12% included (most), 0% "QQS siz" (services, small sellers), and 6% on one service receipt. Still to check (B6): whether the `ofd.soliq.uz/check` page returns the total in plain HTML or needs JavaScript. `core/fiscal.py` assumes plain HTML with a label like "Jami to'lov" / "Итого" and falls back to `qr_unverified` with an "Open on soliq.uz" button.
 
 How to check one receipt quickly:
 
