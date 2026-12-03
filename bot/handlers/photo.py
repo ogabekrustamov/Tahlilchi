@@ -23,9 +23,9 @@ from bot.keyboards import link_keyboard, receipt_keyboard
 from bot.linking import albums, pending_links
 from core.config import get_settings
 from core.db import DatabaseError, get_repository
-from core.fiscal_browser import rendered_total
+from core.fiscal_browser import check_portal
 from core.models import FiscalStatus, ReceiptResult, ResultStatus
-from core.pipeline import apply_portal_total, process_receipt
+from core.pipeline import apply_portal_check, apply_portal_total, process_receipt
 from core.purchases import link_receipts, suggest_link
 
 log = logging.getLogger(__name__)
@@ -90,15 +90,18 @@ def schedule_fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id:
 
 async def _fiscal_check(card_msg: Message, result: ReceiptResult, telegram_id: int, lang: str) -> None:
     try:
-        fetched = await rendered_total(result.fiscal.url)
-        if fetched.total is None:
+        check = await check_portal(result.fiscal.url)
+        if check.portal is None and check.total is None:
             return  # the card keeps the soliq.uz link and the Yes/No buttons
         repo = get_repository()
         user_id = await db_user_id(telegram_id)
         current = await repo.get_receipt(user_id, result.receipt_id) if user_id else None
         if current is None or current.receipt is None or current.fiscal.status is not FiscalStatus.QR_UNVERIFIED:
             return  # deleted, or the user already answered
-        updated = apply_portal_total(current, fetched.total)
+        if check.portal is not None:
+            updated = apply_portal_check(current, check.portal)   # every field and item
+        else:
+            updated = apply_portal_total(current, check.total)    # total only
         await repo.update_receipt(user_id, result.receipt_id, updated)
         await card_msg.edit_text(render_card(updated, lang), reply_markup=receipt_keyboard(updated, lang))
     except Exception:

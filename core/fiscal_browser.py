@@ -20,11 +20,13 @@ import logging
 import os
 import sys
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from core.fiscal import (
-    FetchResult, _cached, _host_allowed, _limiter, _remember, parse_total, portal_url,
+    CACHE_MAX, FAILED_FETCH_RETRY_S, _host_allowed, _limiter, parse_total, portal_url,
 )
+from core.fiscal_compare import PortalReceipt, parse_portal_json
 
 log = logging.getLogger(__name__)
 
@@ -88,25 +90,38 @@ async def render_page(url: str) -> tuple[str, list[Any]]:
         await context.close()
 
 
-async def rendered_total(url: str) -> FetchResult:
-    """Total from the rendered soliq.uz page. Never raises."""
-    key = "browser:" + url
-    if (hit := _cached(key)) is not None:
-        return hit
+@dataclass
+class PortalCheck:
+    portal: PortalReceipt | None   # full receipt from the data the page loaded
+    total: int | None              # total read from the rendered page (fallback)
+    reason: str | None = None      # why nothing was found
+
+
+_results: dict[str, tuple[float, PortalCheck]] = {}
+
+
+async def check_portal(url: str) -> PortalCheck:
+    """Open the soliq.uz page and read the registered receipt. Never raises."""
+    hit = _results.get(url)
+    if hit and (hit[1].reason != "unreachable" or time.monotonic() - hit[0] < FAILED_FETCH_RETRY_S):
+        return hit[1]
     if not available():
-        return FetchResult(None, "no_browser", time.monotonic())
+        return PortalCheck(None, None, "no_browser")
     async with _lock:
         await _limiter.wait()
         try:
-            html, _ = await asyncio.wait_for(render_page(url), PAGE_TIMEOUT_S + 5)
+            html, loaded = await asyncio.wait_for(render_page(url), PAGE_TIMEOUT_S + 5)
+            result = PortalCheck(parse_portal_json(loaded), parse_total(html))
+            if result.portal is None and result.total is None:
+                result.reason = "not_parsed"
+                log.info("soliq.uz page rendered but no receipt found; run python -m core.fiscal_browser <url>")
         except Exception as exc:
             log.warning("fiscal page render failed: %s", type(exc).__name__)
-            return _remember(key, FetchResult(None, "unreachable", time.monotonic()))
-    total = parse_total(html)
-    if total is None:
-        log.info("fiscal page rendered but total not found; run python -m core.fiscal_browser <url>")
-        return _remember(key, FetchResult(None, "not_parsed", time.monotonic()))
-    return _remember(key, FetchResult(total, None, time.monotonic()))
+            result = PortalCheck(None, None, "unreachable")
+    if len(_results) >= CACHE_MAX:
+        _results.pop(next(iter(_results)))
+    _results[url] = (time.monotonic(), result)
+    return result
 
 
 async def _debug(raw: str) -> None:
@@ -121,6 +136,7 @@ async def _debug(raw: str) -> None:
 
     text = BeautifulSoup(html, "html.parser").get_text("\n", strip=True)
     print("TOTAL FOUND:", parse_total(html))
+    print("RECEIPT FROM PAGE DATA:", parse_portal_json(loaded))
     print("\n===== PAGE TEXT (first 3000 chars) =====\n" + text[:3000])
     print("\n===== DATA THE PAGE LOADED (first 4000 chars) =====")
     print(json.dumps(loaded, ensure_ascii=False, indent=1)[:4000])

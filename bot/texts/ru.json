@@ -21,7 +21,7 @@
   "card_flags": "⚠️ Предупреждений: {n}",
   "card_low_confidence": "Некоторые значения прочитаны неуверенно: {fields}",
   "currency": "сум",
-  "fiscal_verified": "✅ Фискальный чек подтверждён",
+  "fiscal_verified": "✅ Совпадает с официальным чеком на soliq.uz",
   "fiscal_mismatch": "❌ Фискальные данные не совпадают",
   "fiscal_qr_unverified": "❔ Фискальный чек: откройте soliq.uz и сравните итог",
   "fiscal_no_qr": "⚠️ Фискальный QR-код не найден",
@@ -107,5 +107,15 @@
   "btn_fiscal_ok": "✅ soliq.uz: сумма совпадает",
   "btn_fiscal_bad": "❌ soliq.uz: не совпадает",
   "flag_fiscal_user_mismatch": "Вы сообщили, что сумма на soliq.uz отличается от суммы в чеке ({receipt_total}).",
-  "fiscal_answer_saved": "Сохранено"
+  "fiscal_answer_saved": "Сохранено",
+  "fd_title": "Отличия от официального чека на soliq.uz:",
+  "fd_total": "итог: в чеке {receipt}, на soliq.uz {portal}",
+  "fd_vat": "НДС: в чеке {receipt}, на soliq.uz {portal}",
+  "fd_tax_id": "ИНН: в чеке {receipt}, на soliq.uz {portal}",
+  "fd_receipt_number": "номер чека: в чеке {receipt}, на soliq.uz {portal}",
+  "fd_datetime": "время: в чеке {receipt}, на soliq.uz {portal}",
+  "fd_item_qty": "{name}: количество в чеке {receipt}, на soliq.uz {portal}",
+  "fd_item_total": "{name}: сумма в чеке {receipt}, на soliq.uz {portal}",
+  "fd_item_missing": "{name} ({receipt}) нет на soliq.uz: не фискализирован",
+  "fd_item_extra": "лишнее на soliq.uz: {name} ({portal})"
 }

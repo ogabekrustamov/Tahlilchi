@@ -34,11 +34,29 @@ def _qty(qty: float) -> str:
 
 
 def _flagged_item_indexes(result: ReceiptResult) -> set[int]:
-    return {
-        f.detail["item_index"]
-        for f in result.flags
-        if isinstance(f.detail.get("item_index"), int)
-    }
+    indexes = {f.detail["item_index"] for f in result.flags if isinstance(f.detail.get("item_index"), int)}
+    for f in result.flags:
+        for d in f.detail.get("differences") or []:
+            if isinstance(d, dict) and isinstance(d.get("item_index"), int):
+                indexes.add(d["item_index"])
+    return indexes
+
+
+_MONEY_FIELDS = {"total", "vat", "item_total", "item_missing", "item_extra"}
+
+
+def describe_differences(differences: list[dict], lang: str) -> str:
+    """soliq.uz vs photo, one line per difference (HTML-escaped)."""
+    lines = [t(lang, "fd_title")]
+    for d in differences:
+        field = d.get("field")
+        fmt = (lambda v: money(v, lang)) if field in _MONEY_FIELDS else (lambda v: escape(_qty(v) if isinstance(v, float) else str(v)))
+        try:
+            lines.append("   – " + t(lang, f"fd_{field}", name=escape(str(d.get("name", ""))),
+                                      receipt=fmt(d.get("receipt")), portal=fmt(d.get("portal"))))
+        except KeyError:
+            continue
+    return "\n".join(lines)
 
 
 def render_card(result: ReceiptResult, lang: str) -> str:
@@ -112,6 +130,8 @@ def describe_flag(flag: Flag, lang: str) -> str | None:
             return t(lang, "flag_vat", vat=m("vat"), expected=m("expected"))
         if flag.type is FlagType.FISCAL and d.get("reason") == "no_qr":
             return t(lang, "flag_fiscal_no_qr")
+        if flag.type is FlagType.FISCAL and d.get("differences"):
+            return describe_differences(d["differences"], lang)
         if flag.type is FlagType.FISCAL and d.get("reason") == "mismatch" and d.get("user_reported"):
             return t(lang, "flag_fiscal_user_mismatch", receipt_total=m("receipt_total"))
         if flag.type is FlagType.FISCAL and d.get("reason") == "mismatch":

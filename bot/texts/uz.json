@@ -21,7 +21,7 @@
   "card_flags": "⚠️ Ogohlantirishlar: {n}",
   "card_low_confidence": "Ba'zi qiymatlar aniq o'qilmadi: {fields}",
   "currency": "so'm",
-  "fiscal_verified": "✅ Fiskal chek tasdiqlandi",
+  "fiscal_verified": "✅ soliq.uz dagi rasmiy chek bilan mos",
   "fiscal_mismatch": "❌ Fiskal ma'lumot mos emas",
   "fiscal_qr_unverified": "❔ Fiskal chek: soliq.uz da oching va jami summani solishtiring",
   "fiscal_no_qr": "⚠️ Fiskal QR kod topilmadi",
@@ -107,5 +107,15 @@
   "btn_fiscal_ok": "✅ soliq.uz: summa mos",
   "btn_fiscal_bad": "❌ soliq.uz: mos emas",
   "flag_fiscal_user_mismatch": "Siz soliq.uz dagi summa chekdagi {receipt_total} dan farq qilishini bildirdingiz.",
-  "fiscal_answer_saved": "Saqlandi"
+  "fiscal_answer_saved": "Saqlandi",
+  "fd_title": "soliq.uz dagi rasmiy chek bilan farq:",
+  "fd_total": "jami: chekda {receipt}, soliq.uz da {portal}",
+  "fd_vat": "QQS: chekda {receipt}, soliq.uz da {portal}",
+  "fd_tax_id": "STIR: chekda {receipt}, soliq.uz da {portal}",
+  "fd_receipt_number": "chek raqami: chekda {receipt}, soliq.uz da {portal}",
+  "fd_datetime": "vaqt: chekda {receipt}, soliq.uz da {portal}",
+  "fd_item_qty": "{name}: miqdor chekda {receipt}, soliq.uz da {portal}",
+  "fd_item_total": "{name}: summa chekda {receipt}, soliq.uz da {portal}",
+  "fd_item_missing": "{name} ({receipt}) soliq.uz da yo'q: fiskallashtirilmagan",
+  "fd_item_extra": "soliq.uz da ortiqcha: {name} ({portal})"
 }

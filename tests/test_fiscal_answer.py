@@ -60,7 +60,7 @@ def test_user_says_match_marks_verified():
     assert updated.fiscal.fiscal_total == SAMPLE.total
     assert [f.type for f in updated.flags] == [FlagType.OVERCHARGE]
     assert "rc:fiscal_ok:7" not in _buttons(updated)
-    assert "verified" in render_card(updated, "en")
+    assert "Matches the official receipt" in render_card(updated, "en")
 
 
 def test_user_says_mismatch_adds_fiscal_flag():
